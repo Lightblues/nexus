@@ -6,6 +6,8 @@ import ScreenCaptureKit
 final class ProbeController {
     private enum State { case idle, preparing, recording, stopping }
     private var state = State.idle
+    let transcription = LocalTranscription()
+    var idle: Bool { state == .idle }
     private var stopAction: (() async -> Void)?
     private var deadline: Task<Void, Never>?
     private weak var button: NSStatusBarButton?
@@ -86,7 +88,17 @@ final class ProbeController {
         picker.target = self
         picker.action = #selector(picked(_:))
         let alert = NSAlert()
-        alert.accessoryView = picker
+        let automatic = NSButton(checkboxWithTitle: "Transcribe locally after recording", target: nil, action: nil)
+        automatic.isEnabled = transcription.available
+        automatic.state = automatic.isEnabled ? .on : .off
+        if !automatic.isEnabled { automatic.title = "Local transcription unavailable" }
+        let controls = NSStackView(views: [picker, automatic])
+        controls.orientation = .vertical
+        controls.alignment = .leading
+        controls.spacing = 8
+        picker.widthAnchor.constraint(equalToConstant: 320).isActive = true
+        controls.setFrameSize(controls.fittingSize)
+        alert.accessoryView = controls
         alert.messageText = "Record meeting audio"
         alert.informativeText = """
         Choose the app playing the call. All audio from that app may be recorded. Get everyone's consent first.
@@ -103,6 +115,7 @@ final class ProbeController {
         guard answer == .alertSecondButtonReturn || answer == .alertThirdButtonReturn else { reset(); return }
         guard picker.indexOfSelectedItem > 0 else { throw ProbeFailure.target }
         let (source, title) = apps[picker.indexOfSelectedItem - 1]
+        let autoTranscribe = automatic.state == .on
         let timed = answer == .alertSecondButtonReturn
         guard !stopRequested else { reset(); return }
         guard await AVCaptureDevice.requestAccess(for: .audio) else { throw ProbeFailure.mic }
@@ -132,11 +145,14 @@ final class ProbeController {
             do { try await stream.stopCapture() }
             catch { reason = error.localizedDescription }
             let report = await probe.finish(reason: reason)
+            if autoTranscribe { self?.transcription.submit(folder) }
             self?.reset()
             guard self?.quitting == false else { return }
             let result = NSAlert()
             result.messageText = "Recording ended"
-            result.informativeText = report + "\nCheck both tracks by ear. Saved buffers can contain silence."
+            result.informativeText = report + (autoTranscribe
+                ? "\nLocal transcription queued. Open Last Transcript from the Nexus menu when ready."
+                : "\nTranscription off. Saved buffers can contain silence.")
             result.addButton(withTitle: "Reveal Files")
             result.addButton(withTitle: "Close")
             if result.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(folder) }

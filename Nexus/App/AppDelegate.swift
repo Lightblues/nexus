@@ -116,6 +116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit", action: #selector(quit), keyEquivalent: "q"))
         menu.items.forEach { $0.target = self }
+        if #available(macOS 15, *) { probe.transcription.addItems(to: menu, idle: probe.idle) }
         statusItem?.menu = menu
         statusItem?.button?.performClick(nil)
         // Reset menu so left-click goes back to popover toggle.

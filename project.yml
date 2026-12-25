@@ -39,6 +39,8 @@ targets:
     type: application
     platform: macOS
     sources:
+      - path: scripts/nexus_transcribe.py
+        buildPhase: resources
       - path: Nexus
         excludes:
           - "**/.DS_Store"
