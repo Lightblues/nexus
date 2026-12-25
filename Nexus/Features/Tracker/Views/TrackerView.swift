@@ -97,7 +97,10 @@ struct TrackerView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
-                Button("Open Settings") { Permissions.openAccessibilitySettings() }
+                Button("Open Settings") {
+                    Permissions.promptAccessibility()
+                    Permissions.openAccessibilitySettings()
+                }
             }
             .padding(12)
             .background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))

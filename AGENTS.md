@@ -10,7 +10,7 @@ Native AppKit + SwiftUI single-binary app. The Electron implementation is archiv
 - **Dev on a Mac**: `xcodegen generate && open Nexus.xcodeproj` → ⌘R
 - **Build DMG**: `./scripts/build-mac.sh` → `dist/Nexus-<version>.dmg`
 - **Test**: `./scripts/ci-checks.sh unit` on a Mac (CI runs it on every push); `services/server`: `npm test`; `Packages/NexusSync`: see `.ea/docs/sync.md`
-- **Local install**: `./scripts/install-local.sh` (build + replace `/Applications/Nexus.app`)
+- **Install for testing**: preserve the SADR-018 signing identity on every Mac. After pushing main, wait for the nexus-beta tag and cask to match the change, run `./scripts/beta.sh update` on enrolled Macs and check `./scripts/verify-install-identity.sh /Applications/Nexus.app`. Enroll a new Mac with `./scripts/beta.sh install`. Keep ad-hoc and Xcode builds out of /Applications. Do not copy signing keys to test machines or reset privacy grants.
 - **Release**: bump `CFBundleShortVersionString` in `project.yml`, tag `nexus-vX.Y.Z`, push → CI builds DMG, creates GitHub Release, bumps Homebrew cask
 - **Bundle ID**: `site.easonsi.nexus` (frozen — Mackup + AX permission continuity)
 - **Data**: `~/Library/Application Support/site.easonsi.nexus/nexus.db` (records and settings, no config file) and `sync.json`; `~/Library/Caches/...` (thumbnails); `~/Library/Logs/...` (main.log). See SADR-015.

@@ -8,8 +8,8 @@ categorized day summaries ([sync.md](sync.md) → Day summaries).
 
 ```
 tracker.enabled? ──no──→ stopped
-Accessibility granted? ──no──→ waitingForPermission: system prompt once per launch,
-  ↓ yes                        a notification after 10 min, recheck every 2 s
+Accessibility granted? ──no──→ waitingForPermission: prompt on Open Settings,
+  ↓ yes                        one reminder after 10 min per missing grant, recheck every 2 s
 HID idle ≥ tracker.idleThreshold? ──yes──→ idle, nothing recorded
   ↓ no
 ActiveAppProbe.fetch()  →  app name, bundle id, focused window title (AX)

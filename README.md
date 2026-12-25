@@ -35,8 +35,14 @@ Or produce a release DMG (universal; ad-hoc signed locally, CI signs with the pr
 
 ```bash
 ./scripts/build-mac.sh         # → dist/Nexus-<version>.dmg
-./scripts/install-local.sh     # build + replace /Applications/Nexus.app
+./scripts/beta.sh update       # refresh an enrolled Mac after CI publishes
+./scripts/verify-install-identity.sh /Applications/Nexus.app
 ```
+
+Use the CI-signed casks on each Mac to preserve the app identity across updates.
+Local ad-hoc builds are for build checks. The local installer rejects them before
+quitting Nexus. Each user grants permissions on each Mac independently.
+See [permissions and updates](.ea/docs/architecture.md#permissions-and-updates).
 
 ## Why XcodeGen?
 

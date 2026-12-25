@@ -78,6 +78,11 @@ for e in plistlib.loads(sys.stdin.buffer.read()).get("system-entities", []):
   [[ -L "$mount/Applications" && "$(readlink "$mount/Applications")" == /Applications ]] \
     || { echo "Missing Applications symlink in $dmg"; ok=0; }
   if [[ $ok == 0 ]]; then ls -la "$mount"; exit 1; fi
+  # Only the main push and release tags can publish. PRs can still test ad-hoc builds.
+  if [[ "${GITHUB_REF:-}" == refs/tags/nexus-v* ||
+        ( "${GITHUB_EVENT_NAME:-}" == push && "${GITHUB_REF:-}" == refs/heads/main ) ]]; then
+    "$PROJECT_DIR/scripts/verify-install-identity.sh" "$mount/Nexus.app"
+  fi
   echo "DMG check passed: $(basename "$dmg")"
 }
 

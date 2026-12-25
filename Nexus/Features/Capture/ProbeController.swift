@@ -63,8 +63,35 @@ final class ProbeController {
             catch {
                 reset()
                 guard !quitting else { return }
-                NSAlert(error: error).runModal()
+                Self.presentCaptureError(error)
             }
+        }
+    }
+
+    static func permissionPane(for error: Error) -> String? {
+        let ns = error as NSError
+        if ns.domain == SCStreamError.errorDomain && ns.code == SCStreamError.userDeclined.rawValue {
+            return "Privacy_ScreenCapture"
+        }
+        if case ProbeFailure.micDenied = error { return "Privacy_Microphone" }
+        return nil
+    }
+
+    private static func presentCaptureError(_ error: Error) {
+        guard let pane = permissionPane(for: error) else {
+            NSAlert(error: error).runModal()
+            return
+        }
+        let alert = NSAlert()
+        let name = pane == "Privacy_Microphone" ? "Microphone" : "Screen & System Audio Recording"
+        alert.messageText = "Nexus needs access to " + name
+        alert.informativeText = "Enable Nexus in Privacy & Security → " + name +
+            ". Reopen Nexus if macOS asks, then start the recording again. Accessibility is only for Tracker."
+        alert.addButton(withTitle: "Open Settings")
+        alert.addButton(withTitle: "Cancel")
+        if alert.runModal() == .alertFirstButtonReturn,
+           let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?" + pane) {
+            NSWorkspace.shared.open(url)
         }
     }
 
@@ -118,7 +145,7 @@ final class ProbeController {
         let autoTranscribe = automatic.state == .on
         let timed = answer == .alertSecondButtonReturn
         guard !stopRequested else { reset(); return }
-        guard await AVCaptureDevice.requestAccess(for: .audio) else { throw ProbeFailure.mic }
+        guard await AVCaptureDevice.requestAccess(for: .audio) else { throw ProbeFailure.micDenied }
         guard !stopRequested else { reset(); return }
         let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
         guard !stopRequested else { reset(); return }

@@ -100,8 +100,8 @@ launch writes `===== Launched Nexus vX.Y.Z (build N, pid=P) =====`.
 
 - `scripts/build-mac.sh`: `xcodebuild archive` (Release, `arm64 x86_64`), export, sign,
   DMG. Fails on a broken signature or a missing architecture.
-- Signing: CI signs with a stable self-signed identity (SADR-018), so macOS keeps the
-  Accessibility grant across upgrades; local builds are ad-hoc. No Developer ID, no
+- Signing: CI signs with a stable self-signed identity (SADR-018), to preserve the
+  signing identity across upgrades; local builds are ad-hoc. No Developer ID, no
   notarization; the cask strips quarantine.
 - CI (`.github/workflows/build.yml`), on every push to `main` and pull request: unit tests
   (`ci-checks.sh unit`), build, launch check, DMG check. A push to `main` replaces the
@@ -110,3 +110,13 @@ launch writes `===== Launched Nexus vX.Y.Z (build N, pid=P) =====`.
 - Tests: `NexusTests` (XCTest) is hosted in Nexus.app, which starts no services under
   XCTest, so the suite never touches the user's data. It covers pure logic and the
   settings store on an in-memory database.
+
+
+## Permissions and updates
+
+SADR-018 uses the same designated requirement for stable and rolling beta builds. The bundle ID alone is insufficient. A local ad-hoc build ties identity to the code hash, which changes across builds. Alternating that build with the cask can invalidate grants. The publishing DMG check and scripts/install-local.sh both run scripts/verify-install-identity.sh against the mounted app before publication or replacement. A missing signing secret or mismatched certificate blocks publication. A planned identity change requires explicit migration.
+
+1. On each new Mac enroll once with scripts/beta.sh install. The user agent checks the tap every ten minutes. Keep signing material in CI. Keep the local transcription runtime separate on each machine.
+2. Push changes to main. Check that the nexus-beta tag points at the intended commit and the cask version has advanced before forcing scripts/beta.sh update. Verify the installed cask version and run scripts/verify-install-identity.sh /Applications/Nexus.app. If the release is delayed, keep the existing app. If an earlier local install replaced an up-to-date cask, reinstall the signed cask once.
+3. Per user and Mac, grant only needed privileges. Tracker uses Accessibility. Recording needs Microphone and Screen & System Audio Recording. Grant them to the installed copy in System Settings and reopen if requested. A denied capture offers a link to the relevant pane. A silent app track does not indicate a denied permission.
+4. The signing check establishes continuity of identity only. Device policies, revocation and macOS reauthorization can still require user interaction. Never transfer a privacy database between Macs.

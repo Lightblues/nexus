@@ -4,6 +4,7 @@ import ScreenCaptureKit
 
 enum ProbeFailure: String, LocalizedError {
     case target = "Selected app is unavailable for capture. Reopen the app or check Screen & System Audio Recording access."
+    case micDenied = "Microphone access denied."
     case mic = "Check the selected microphone and microphone access in System Settings."
     case write = "A recording could not be written."
     case missing = "No audio buffers for ten seconds. Check the selected app and microphone."

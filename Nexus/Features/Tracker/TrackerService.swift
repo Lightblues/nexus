@@ -28,9 +28,8 @@ final class TrackerService: ObservableObject {
     private var pollTimer: Timer?
     private var configCancellable: AnyCancellable?
     private var permissionCheckTimer: Timer?
-    /// The system Accessibility prompt is raised once per launch; macOS limits how often it shows.
-    private var promptedAccessibility = false
-    /// Notifies once per launch when the tracker is still waiting for Accessibility, so a lost grant cannot go unnoticed for months.
+    /// Remember the reminder across upgrades on this Mac until access returns.
+    private static let reminderKey = "tracker.accessibilityReminderSent"
     private var waitingNoticeTask: Task<Void, Never>?
     /// The "not tracking" notice is withdrawn once Accessibility is granted.
     private static let waitingNoticeID = "tracker.waitingForPermission"
@@ -76,12 +75,11 @@ final class TrackerService: ObservableObject {
             stopPolling()
             status = .waitingForPermission
             Log.tracker.warn("waiting for Accessibility permission — grant in System Settings → Privacy & Security → Accessibility")
-            if !promptedAccessibility {
-                promptedAccessibility = true
-                Permissions.promptAccessibility()
+            if waitingNoticeTask == nil && !UserDefaults.standard.bool(forKey: Self.reminderKey) {
                 waitingNoticeTask = Task { [weak self] in
                     try? await Task.sleep(for: .seconds(600))
                     guard !Task.isCancelled, let self, self.status == .waitingForPermission else { return }
+                    UserDefaults.standard.set(true, forKey: Self.reminderKey)
                     self.notifier?.notify(title: "Nexus is not tracking time",
                                           body: "Accessibility access is off. Grant it in System Settings → Privacy & Security → Accessibility.",
                                           identifier: Self.waitingNoticeID)
@@ -92,6 +90,7 @@ final class TrackerService: ObservableObject {
         }
         waitingNoticeTask?.cancel(); waitingNoticeTask = nil
         notifier?.remove(identifier: Self.waitingNoticeID)
+        UserDefaults.standard.removeObject(forKey: Self.reminderKey)
         startPolling(interval: max(1, cfg.pollInterval))
     }
 

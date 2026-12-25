@@ -1,8 +1,18 @@
 import AVFoundation
+import ScreenCaptureKit
 import XCTest
 @testable import Nexus
 
 final class MeetingProbeTests: XCTestCase {
+    @MainActor
+    func testCapturePermissionRouting() {
+        let denied = NSError(domain: SCStreamError.errorDomain, code: SCStreamError.userDeclined.rawValue)
+        XCTAssertEqual(ProbeController.permissionPane(for: denied), "Privacy_ScreenCapture")
+        XCTAssertEqual(ProbeController.permissionPane(for: ProbeFailure.micDenied), "Privacy_Microphone")
+        XCTAssertNil(ProbeController.permissionPane(for: ProbeFailure.mic))
+        XCTAssertNil(ProbeController.permissionPane(for: NSError(domain: "other", code: denied.code)))
+    }
+
     func testSelectionRequiresUniqueExactBundle() throws {
         let source = MeetingSource(bundle: "com.tencent.wwmapp", pid: 42)
         let other = MeetingSource(bundle: source.bundle, pid: 43)

@@ -6,7 +6,7 @@ On macOS 15+, right-click the Nexus status icon and choose **Record Meeting…**
 
 - Choose **企业微信会议 · WeCom Meetings** for the separate WeCom conference process. On the development Mac the active output belonged to com.tencent.wwmapp, distinct from two com.tencent.WeWorkMac host processes. For a direct call the host may be relevant instead. Verify each app version.
 - Tencent Meeting, WeCom, WeChat and Feishu appear with preferred sources first. Other regular apps are selectable. The number is a process ID. The ScreenCaptureKit match requires both PID and bundle ID. Missing or ambiguous matches fail closed. An app can play other sounds or delegate audio to a helper. No automatic expansion to all system audio.
-- Use headphones, non-sensitive material and participant consent. The default mic records even while muted in the call. Allow microphone and Screen & System Audio Recording access when prompted. Relaunch if requested. No screen frame consumer or remote upload.
+- Use headphones, non-sensitive material and participant consent. The default mic records even while muted in the call. Allow microphone and Screen & System Audio Recording access when prompted. If denied, **Open Settings** leads to the corresponding privacy pane. Relaunch if requested. [Upgrade and permission notes](architecture.md#permissions-and-updates). No screen frame consumer or remote upload.
 - Test with distinct spoken markers on each side and unrelated third-app playback. Listen to mic and remote separately, then review.m4a. Check isolation with the app minimized. Files can contain silence. The report records source format, PTS seconds and jumps above 10 ms. Verify actual playback per app before relying on it.
 
 ## Storage and lifecycle

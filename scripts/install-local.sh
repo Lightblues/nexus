@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # install-local.sh — Build + install Nexus over the existing /Applications/Nexus.app.
 #
-# Replaces the running Electron build (or earlier Swift build) in-place. Bundle id
-# stays `site.easonsi.nexus`, so the user's Accessibility / Notification grants
-# are preserved across the swap.
+# Only DMGs signed with the stable release identity can replace the installed app.
+# For normal development use scripts/beta.sh update after CI publishes main.
 #
 # Usage:
 #   ./scripts/install-local.sh             # build then install
@@ -15,6 +14,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 if [[ "${1:-}" != "--skip-build" ]]; then
+  if [[ -z "${SIGN_IDENTITY:-}" || "$SIGN_IDENTITY" == "-" ]]; then
+    echo "Local builds are ad-hoc. Use scripts/beta.sh update after CI publishes main." >&2
+    exit 1
+  fi
   "$SCRIPT_DIR/build-mac.sh"
 fi
 
@@ -41,6 +44,8 @@ for entity in data.get("system-entities", []):
 trap 'hdiutil detach "$MOUNT" -quiet >/dev/null 2>&1 || true' EXIT
 SRC="$MOUNT/Nexus.app"
 [[ -d "$SRC" ]] || { echo "Mounted DMG missing Nexus.app at $SRC"; ls "$MOUNT"; exit 1; }
+
+"$SCRIPT_DIR/verify-install-identity.sh" "$SRC"
 
 # Quit any running Nexus first — `cp -R` over a running .app bundle on the
 # same volume can succeed but leave the running process pointing at orphaned
@@ -78,7 +83,7 @@ fi
 echo "==> Copying $SRC → $DEST"
 cp -R "$SRC" "$DEST"
 
-# Strip quarantine — for ad-hoc signed apps Gatekeeper otherwise blocks first launch.
+# Match the existing self-signed cask install.
 xattr -dr com.apple.quarantine "$DEST" 2>/dev/null || true
 
 # Detach DMG
@@ -93,7 +98,3 @@ echo ""
 echo "  ✓ Installed: $DEST"
 echo "  ✓ App size:  $(du -sh "$DEST" | awk '{print $1}')"
 echo ""
-echo "Tip: Tracker may need re-grant Accessibility in System Settings since the binary"
-echo "     hash differs from the previous Electron build (same bundle id, but TCC also"
-echo "     keys on signing identity). Click the menu bar icon → see if the popover"
-echo "     loads, then check Settings → Tracker for any banner."
