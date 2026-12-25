@@ -33,6 +33,20 @@ Deferred by the user; needs open question 1 settled first.
 
 - [ ] The app holds a WebSocket to the nexus server (iris's relay pattern: device tokens, `read` / `control` levels, liveness, `/devices`). `read`: context now, today's time, calendar today. `control`: notify, pomodoro start / stop, add a reminder, run a Shortcut, screenshot. sonar gets a `mac_*` connector. Ops from round 2 are the methods.
 
+## Desktop agent track — proposed, recorder first
+
+[Research and architecture](log/2026-12-25-desktop-agent.md) · [P0 technical plan and acceptance gates](log/2026-12-25-recorder.md)
+
+This local track can be evaluated independently of the numbered rounds. It leaves round 5 deferred and the existing release order unchanged. P0 is the next design to validate. Later stages are options pending results.
+
+- [ ] P0a: prove Tencent Meeting audio isolation plus independent microphone capture with headphones on macOS 15+.
+- [ ] P0b: ship local two-track recording, crash recovery, menu and palette controls without an overlay, and a playable review mix. Require local user initiation. No agent dependency.
+- [ ] P1: compare local ASR on bilingual speech, deliver timed transcripts and evidence-linked Markdown / HTML summaries. Evaluate a TypeScript worker.
+- [ ] P2: pilot jig/agent-pi for questions over one session with scoped native tools.
+- [ ] P3: opt-in screen keyframes, accessible text and OCR aligned to speech.
+- [ ] P4: search across selected local sessions and return source timestamps.
+- [ ] P5: review and delegate selected context to baton or Paseo, subject to the open integration decisions.
+
 ## Later
 
 - Web: screenshots on the landing page; a check on the installed iPhone app (left from round 3).
@@ -43,6 +57,7 @@ Deferred by the user; needs open question 1 settled first.
 
 ## Log
 
+- [2026-12-25 desktop agent](log/2026-12-25-desktop-agent.md) and [recorder](log/2026-12-25-recorder.md): research, proposed process boundaries and initial feasibility tests.
 - [2026-04-30 macOS WindowServer](log/2026-04-30-macos-windowserver.md): the Electron tracker's osascript polling as one trigger of a WindowServer stall, and its fixes.
 - [2026-10-27 sync](log/2026-10-27-sync.md): the sync server, `NexusSync`, the app wiring, and the v1.3.0 / v1.3.1 rollout to two Macs.
 - [2026-10-30 positioning](log/2026-10-30-positioning.md): nexus as the Mac-side assistant; data flow, agent surface, web app; the rounds of this roadmap.
