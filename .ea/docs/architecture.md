@@ -92,7 +92,7 @@ launch writes `===== Launched Nexus vX.Y.Z (build N, pid=P) =====`.
 
 | Permission | Asked when |
 |---|---|
-| Accessibility | The tracker starts enabled but untrusted: the system prompt once per launch, a notification after 10 min (`tracker.md`) |
+| Accessibility | The tracker starts enabled but untrusted: the system prompt on Open Settings, one reminder after 10 min until granted (`tracker.md`) |
 | Notifications | First notification |
 | Apple Events, per browser | First URL read from that browser |
 
