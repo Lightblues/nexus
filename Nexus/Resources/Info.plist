@@ -37,8 +37,6 @@
 	<string>13.0</string>
 	<key>LSUIElement</key>
 	<true/>
-	<key>NSUserNotificationAlertStyle</key>
-	<string>alert</string>
 	<key>NSAccessibilityUsageDescription</key>
 	<string>Nexus reads the active window title to track time spent per app and per project. Required for the Time Tracker feature.</string>
 	<key>NSAppleEventsUsageDescription</key>
@@ -47,5 +45,9 @@
 	<false/>
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 Eason</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Nexus records your microphone during a meeting audio test you start.</string>
+	<key>NSUserNotificationAlertStyle</key>
+	<string>alert</string>
 </dict>
 </plist>

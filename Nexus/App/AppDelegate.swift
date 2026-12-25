@@ -10,6 +10,7 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let environment = AppEnvironment()
 
+    private let probe = ProbeController()
     private var statusItem: NSStatusItem?
     private var popover: NSPopover?
     private var clickOutsideMonitor: Any?
@@ -107,6 +108,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         let mainItem = NSMenuItem(title: "Show Main Window", action: #selector(showMainWindow), keyEquivalent: "")
         menu.addItem(mainItem)
+        if #available(macOS 15, *) {
+            menu.addItem(NSMenuItem(title: probe.label, action: #selector(toggleProbe), keyEquivalent: ""))
+        }
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "About Nexus", action: #selector(about), keyEquivalent: ""))
         menu.addItem(.separator())
@@ -116,6 +120,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem?.button?.performClick(nil)
         // Reset menu so left-click goes back to popover toggle.
         statusItem?.menu = nil
+    }
+
+    @objc private func toggleProbe() {
+        if #available(macOS 15, *) {
+            DispatchQueue.main.async { self.probe.toggle(self.statusItem?.button) }
+        }
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        probe.requestQuit()
     }
 
     @objc private func about() {

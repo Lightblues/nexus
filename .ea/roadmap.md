@@ -39,7 +39,7 @@ Deferred by the user; needs open question 1 settled first.
 
 This local track can be evaluated independently of the numbered rounds. It leaves round 5 deferred and the existing release order unchanged. P0 is the next design to validate. Later stages are options pending results.
 
-- [ ] P0a: prove Tencent Meeting audio isolation plus independent microphone capture with headphones on macOS 15+.
+- [ ] P0a: [local test tool](docs/meeting-probe.md) shipped in nexus-022. Live checks pending to prove Tencent Meeting audio isolation plus independent microphone capture with headphones on macOS 15+.
 - [ ] P0b: ship local two-track recording, crash recovery, menu and palette controls without an overlay, and a playable review mix. Require local user initiation. No agent dependency.
 - [ ] P1: compare local ASR on bilingual speech, deliver timed transcripts and evidence-linked Markdown / HTML summaries. Evaluate a TypeScript worker.
 - [ ] P2: pilot jig/agent-pi for questions over one session with scoped native tools.
