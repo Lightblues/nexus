@@ -9,7 +9,13 @@ final class ProbeController {
     private var stopAction: (() async -> Void)?
     private var deadline: Task<Void, Never>?
     private weak var button: NSStatusBarButton?
+    private var originalTip: String?
     private var original: NSImage?
+
+    private var choiceButtons: [NSButton] = []
+    @objc private func picked(_ picker: NSPopUpButton) {
+        choiceButtons.forEach { $0.isEnabled = picker.indexOfSelectedItem > 0 }
+    }
 
     private var stopRequested = false
     private var quitting = false
@@ -36,10 +42,10 @@ final class ProbeController {
 
     var label: String {
         switch state {
-        case .idle: return "Test Tencent Meeting Audio…"
-        case .preparing: return "Preparing Audio Test…"
-        case .recording: return "Stop Audio Test"
-        case .stopping: return "Saving Audio Test…"
+        case .idle: return "Record Meeting…"
+        case .preparing: return "Preparing Recording…"
+        case .recording: return "Stop Recording"
+        case .stopping: return "Saving Recording…"
         }
     }
 
@@ -64,20 +70,46 @@ final class ProbeController {
     private func prepare() async throws {
         guard !stopRequested else { reset(); return }
         guard let device = AVCaptureDevice.default(for: .audio) else { throw ProbeFailure.mic }
+        let apps = NSWorkspace.shared.runningApplications.compactMap { app -> (MeetingSource, String)? in
+            guard app.activationPolicy == .regular, let id = app.bundleIdentifier,
+                  id != Bundle.main.bundleIdentifier, let name = app.localizedName else { return nil }
+            let source = MeetingSource(bundle: id, pid: app.processIdentifier)
+            let title = id == "com.tencent.wwmapp" ? "企业微信会议 · WeCom Meetings" : name
+            return (source, "\(title)  (\(app.processIdentifier))")
+        }.sorted {
+            if $0.0.preferred != $1.0.preferred { return $0.0.preferred }
+            return $0.1.localizedStandardCompare($1.1) == .orderedAscending
+        }
+        guard !apps.isEmpty else { throw ProbeFailure.target }
+        let picker = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 320, height: 28))
+        picker.addItems(withTitles: ["Select a running app…"] + apps.map { $0.1 })
+        picker.target = self
+        picker.action = #selector(picked(_:))
         let alert = NSAlert()
-        alert.messageText = "Test Tencent Meeting and microphone for 60 seconds?"
+        alert.accessoryView = picker
+        alert.messageText = "Record meeting audio"
         alert.informativeText = """
-        Record only with everyone's consent. \(device.localizedName) records even when muted in Tencent. Use headphones. Two local audio files and a timing report will be saved. Right-click Nexus to stop early.
+        Choose the app playing the call. All audio from that app may be recorded. Get everyone's consent first.
+
+        \(device.localizedName) records even if muted in the call. Use headphones. Right-click Nexus to stop. Files stay on this Mac.
         """
         alert.addButton(withTitle: "Cancel")
-        alert.addButton(withTitle: "Start Test")
-        guard alert.runModal() == .alertSecondButtonReturn else { reset(); return }
+        alert.addButton(withTitle: "Test 60s")
+        alert.addButton(withTitle: "Record")
+        choiceButtons = Array(alert.buttons.dropFirst())
+        picked(picker)
+        let answer = alert.runModal()
+        choiceButtons.removeAll()
+        guard answer == .alertSecondButtonReturn || answer == .alertThirdButtonReturn else { reset(); return }
+        guard picker.indexOfSelectedItem > 0 else { throw ProbeFailure.target }
+        let (source, title) = apps[picker.indexOfSelectedItem - 1]
+        let timed = answer == .alertSecondButtonReturn
         guard !stopRequested else { reset(); return }
         guard await AVCaptureDevice.requestAccess(for: .audio) else { throw ProbeFailure.mic }
         guard !stopRequested else { reset(); return }
         let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
         guard !stopRequested else { reset(); return }
-        let target = try MeetingProbe.target(content.applications) { $0.bundleIdentifier }
+        let target = try source.target(content.applications) { MeetingSource(bundle: $0.bundleIdentifier, pid: $0.processID) }
         guard let display = content.displays.first else { throw ProbeFailure.target }
         let filter = SCContentFilter(display: display, including: [target], exceptingWindows: [])
         let config = SCStreamConfiguration()
@@ -88,10 +120,11 @@ final class ProbeController {
         config.channelCount = 2
         let folder = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
                                                  appropriateFor: nil, create: true)
-            .appendingPathComponent("site.easonsi.nexus/Recordings/Probe-\(UUID().uuidString)")
+            .appendingPathComponent("site.easonsi.nexus/Recordings/Meeting-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
-        let probe = MeetingProbe(folder: folder) { [weak self] in self?.stop() }
+        guard device.isConnected else { throw ProbeFailure.mic }
+        let probe = try MeetingProbe(folder: folder, bundle: source.bundle, segmentLength: timed ? 90 : 30) { [weak self] in self?.stop() }
         let stream = SCStream(filter: filter, configuration: config, delegate: probe)
         try probe.attach(to: stream)
         stopAction = { [weak self] in
@@ -102,12 +135,13 @@ final class ProbeController {
             self?.reset()
             guard self?.quitting == false else { return }
             let result = NSAlert()
-            result.messageText = "Audio test ended"
+            result.messageText = "Recording ended"
             result.informativeText = report + "\nCheck both tracks by ear. Saved buffers can contain silence."
             result.addButton(withTitle: "Reveal Files")
             result.addButton(withTitle: "Close")
             if result.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(folder) }
         }
+        originalTip = button?.toolTip
         original = button?.image
         button?.image = NSImage(systemSymbolName: "record.circle.fill", accessibilityDescription: "Recording")
         button?.contentTintColor = .systemRed
@@ -115,8 +149,18 @@ final class ProbeController {
         state = .recording
         if stopRequested { stop(); return }
         deadline = Task { [weak self] in
-            do { try await Task.sleep(nanoseconds: 60_000_000_000) } catch { return }
-            self?.stop()
+            let clock = ContinuousClock()
+            let start = clock.now
+            while !Task.isCancelled {
+                let seconds = start.duration(to: clock.now).components.seconds
+                self?.button?.toolTip = "\(title) · \(seconds)s · Right-click to stop"
+                if (timed && seconds >= 60) || !device.isConnected || NSRunningApplication(processIdentifier: source.pid)?.bundleIdentifier != source.bundle {
+                    self?.stop()
+                    return
+                }
+                if seconds >= 10 { probe.checkHealth() }
+                do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { return }
+            }
         }
     }
 
@@ -129,7 +173,7 @@ final class ProbeController {
     }
 
     private func reset() {
-        if let original { button?.image = original; button?.contentTintColor = nil }
+        if let original { button?.image = original; button?.contentTintColor = nil; button?.toolTip = originalTip }
         original = nil
         stopAction = nil
         deadline = nil

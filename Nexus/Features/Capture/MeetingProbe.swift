@@ -3,22 +3,23 @@ import AVFoundation
 import ScreenCaptureKit
 
 enum ProbeFailure: String, LocalizedError {
-    case target = "Open one Tencent Meeting app and check Screen & System Audio Recording access."
+    case target = "Selected app is unavailable for capture. Reopen the app or check Screen & System Audio Recording access."
     case mic = "Check the selected microphone and microphone access in System Settings."
     case write = "A recording could not be written."
+    case missing = "No audio buffers for ten seconds. Check the selected app and microphone."
     case gap = "The encoder fell behind. The sample is incomplete."
     var errorDescription: String? { rawValue }
 }
 
 /// Used exclusively on the stream's serial sample queue.
-final class ProbeTrack {
-    private let url: URL
+final class ProbeTrack: @unchecked Sendable {
+    fileprivate let url: URL
     private var writer: AVAssetWriter?
     private var input: AVAssetWriterInput?
-    private var first: CMTime?
-    private var end: CMTime?
+    private(set) var first: CMTime?
+    private(set) var end: CMTime?
     private var count = 0
-    private var discontinuities = 0
+    private(set) var discontinuities = 0
     private var format = ""
 
     init(_ url: URL) { self.url = url }
@@ -66,28 +67,43 @@ final class ProbeTrack {
     }
 }
 
-@available(macOS 15, *)
-// Mutable capture state is confined to queue. Finalization closes the queue to further writes.
-final class MeetingProbe: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
-    static func target<T>(_ apps: [T], bundle: (T) -> String) throws -> T {
-        let matches = apps.filter { bundle($0) == "com.tencent.meeting" }
+struct MeetingSource: Equatable {
+    let bundle: String
+    let pid: pid_t
+    var preferred: Bool {
+        ["com.tencent.wwmapp", "com.tencent.meeting", "com.electron.lark",
+         "com.tencent.xinWeChat", "com.tencent.WeWorkMac"].contains(bundle)
+    }
+
+    func target<T>(_ apps: [T], identify: (T) -> MeetingSource) throws -> T {
+        let matches = apps.filter { identify($0) == self }
         guard matches.count == 1, let match = matches.first else { throw ProbeFailure.target }
         return match
     }
+}
 
+@available(macOS 15, *)
+// Mutable state lives on queue. Only immutable segment metadata crosses to the mixer.
+final class MeetingProbe: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
     private let queue = DispatchQueue(label: "site.easonsi.nexus.probe")
     private let folder: URL
-    private let mic: ProbeTrack
-    private let remote: ProbeTrack
+    private var tracks: [String: ProbeTrack] = [:]
+    private var recent: [String: Date] = [:]
+    private var manifest: CaptureManifest
+    private let pending = DispatchGroup()
+    private var writing = 0
     private var closed = false
     private var failure: String?
     private let interrupted: () -> Void
+    private let segmentLength: Double
 
-    init(folder: URL, interrupted: @escaping () -> Void) {
+    init(folder: URL, bundle: String, segmentLength: Double = 30, interrupted: @escaping () -> Void) throws {
         self.folder = folder
-        mic = ProbeTrack(folder.appendingPathComponent("mic.m4a"))
-        remote = ProbeTrack(folder.appendingPathComponent("remote.m4a"))
+        self.segmentLength = segmentLength
+        manifest = CaptureManifest(bundle: bundle)
         self.interrupted = interrupted
+        super.init()
+        try manifest.save(in: folder)
     }
 
     func attach(to stream: SCStream) throws {
@@ -96,41 +112,93 @@ final class MeetingProbe: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
     }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of type: SCStreamOutputType) {
+        switch type {
+        case .microphone: receive(sample, role: "mic")
+        case .audio: receive(sample, role: "remote")
+        default: break
+        }
+    }
+
+    private func receive(_ sample: CMSampleBuffer, role: String) {
+        dispatchPrecondition(condition: .onQueue(queue))
         guard !closed, failure == nil else { return }
         do {
-            switch type {
-            case .microphone: try mic.append(sample)
-            case .audio: try remote.append(sample)
-            default: break
+            if let first = tracks[role]?.first, (sample.presentationTimeStamp - first).seconds >= segmentLength {
+                seal(role)
             }
+            if tracks[role] == nil {
+                guard writing < 6 else { throw ProbeFailure.gap }
+                let path = folder.appendingPathComponent("\(role)-\(UUID().uuidString).partial")
+                tracks[role] = ProbeTrack(path)
+            }
+            try tracks[role]?.append(sample)
+            recent[role] = Date()
         } catch { fail(error) }
     }
 
+    #if DEBUG
+    func enqueue(_ sample: CMSampleBuffer, role: String) {
+        queue.sync { receive(sample, role: role) }
+    }
+
+    #endif
+
+    private func seal(_ role: String) {
+        guard let track = tracks.removeValue(forKey: role) else { return }
+        pending.enter()
+        writing += 1
+        track.finish { [self] stats in
+            queue.async { [self] in
+                defer { writing -= 1; pending.leave() }
+                do {
+                    guard stats.hasPrefix("Saved:"), let first = track.first, let end = track.end else {
+                        throw ProbeFailure.write
+                    }
+                    let name = "\(role)-\(String(format: "%05d", manifest.parts.filter { $0.role == role }.count)).m4a"
+                    try FileManager.default.moveItem(at: track.url, to: folder.appendingPathComponent(name))
+                    manifest.parts.append(.init(role: role, name: name, start: first.seconds, end: end.seconds,
+                                                jumps: track.discontinuities, stats: stats))
+                    try manifest.save(in: folder)
+                } catch { fail(error) }
+            }
+        }
+    }
+
+    func checkHealth() {
+        queue.async {
+            guard !self.closed else { return }
+            if ["mic", "remote"].contains(where: { Date().timeIntervalSince(self.recent[$0] ?? .distantPast) > 10 }) {
+                self.fail(ProbeFailure.missing)
+            }
+            if let bytes = try? self.folder.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity,
+               bytes < 128 * 1024 * 1024 { self.fail(ProbeFailure.write) }
+        }
+    }
+
     func stream(_ stream: SCStream, didStopWithError error: Error) {
-        queue.async { self.fail(error) }
+        queue.async { if !self.closed { self.fail(error) } }
     }
 
     private func fail(_ error: Error) {
-        guard failure == nil, !closed else { return }
+        guard failure == nil else { return }
         failure = error.localizedDescription
-        DispatchQueue.main.async(execute: interrupted)
+        if !closed { DispatchQueue.main.async(execute: interrupted) }
     }
 
     func finish(reason: String) async -> String {
-        await withCheckedContinuation { continuation in
+        let snapshot: CaptureManifest = await withCheckedContinuation { continuation in
             queue.async {
                 self.closed = true
-                let status = self.failure ?? reason
-                self.mic.finish { mic in
-                    self.remote.finish { remote in
-                        let report = "\(status)\nMic: \(mic)\nTencent: \(remote)\n"
-                        do {
-                            try report.write(to: self.folder.appendingPathComponent("report.txt"), atomically: true, encoding: .utf8)
-                            continuation.resume(returning: report)
-                        } catch { continuation.resume(returning: error.localizedDescription + "\n" + report) }
-                    }
+                self.seal("mic")
+                self.seal("remote")
+                self.pending.notify(queue: self.queue) {
+                    self.manifest.reason = self.failure ?? reason
+                    self.manifest.state = self.failure == nil && reason == "Stopped" && self.manifest.complete
+                        ? "finished" : "partial"
+                    continuation.resume(returning: self.manifest)
                 }
             }
         }
+        return await snapshot.finalize(in: folder)
     }
 }

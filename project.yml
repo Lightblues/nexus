@@ -62,7 +62,7 @@ targets:
         NSUserNotificationAlertStyle: alert
         LSMinimumSystemVersion: "13.0"
         NSHumanReadableCopyright: "© 2026 Eason"
-        NSMicrophoneUsageDescription: "Nexus records your microphone during a meeting audio test you start."
+        NSMicrophoneUsageDescription: "Nexus records your microphone during a meeting recording you start."
         NSAccessibilityUsageDescription: "Nexus reads the active window title to track time spent per app and per project. Required for the Time Tracker feature."
         NSAppleEventsUsageDescription: "Nexus reads the URL of the active browser tab to enrich tracker records. Required only for browser apps you whitelist in config."
         NSAppleScriptEnabled: false

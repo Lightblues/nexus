@@ -4,11 +4,13 @@ import XCTest
 
 final class MeetingProbeTests: XCTestCase {
     func testSelectionRequiresUniqueExactBundle() throws {
-        guard #available(macOS 15, *) else { throw XCTSkip("Requires macOS 15") }
-        let app = "com.tencent.meeting"
-        XCTAssertThrowsError(try MeetingProbe.target([app + ".helper"]) { $0 })
-        XCTAssertThrowsError(try MeetingProbe.target([app, app]) { $0 })
-        XCTAssertEqual(try MeetingProbe.target(["other", app]) { $0 }, app)
+        let source = MeetingSource(bundle: "com.tencent.wwmapp", pid: 42)
+        let other = MeetingSource(bundle: source.bundle, pid: 43)
+        let host = MeetingSource(bundle: "com.tencent.WeWorkMac", pid: 42)
+        XCTAssertThrowsError(try source.target([other, host]) { $0 })
+        XCTAssertThrowsError(try source.target([source, source]) { $0 })
+        XCTAssertEqual(try source.target([other, source]) { $0 }, source)
+        XCTAssertTrue(source.preferred)
     }
 
     func testMissingTrack() {
@@ -21,31 +23,8 @@ final class MeetingProbeTests: XCTestCase {
             let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".m4a")
             defer { try? FileManager.default.removeItem(at: url) }
             let track = ProbeTrack(url)
-            let rate: Int32 = channels == 1 ? 44100 : 48000
-            let frames = Int(rate / 10)
-            let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: Double(rate),
-                                                    channels: AVAudioChannelCount(channels)))
-            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)))
-            buffer.frameLength = buffer.frameCapacity
-            for channel in 0..<channels {
-                for i in 0..<frames {
-                    buffer.floatChannelData![channel][i] = 0.3 * sin(2 * Float.pi * 440 * Float(i) / Float(rate))
-                }
-            }
-            for i in 0..<3 {
-                var timing = CMSampleTimingInfo(duration: CMTime(value: 1, timescale: rate),
-                    presentationTimeStamp: CMTime(value: Int64(100 * Int(rate) + i * frames), timescale: rate),
-                    decodeTimeStamp: .invalid)
-                var sample: CMSampleBuffer?
-                XCTAssertEqual(CMSampleBufferCreate(allocator: nil, dataBuffer: nil, dataReady: false,
-                    makeDataReadyCallback: nil, refcon: nil, formatDescription: format.formatDescription,
-                    sampleCount: frames, sampleTimingEntryCount: 1, sampleTimingArray: &timing,
-                    sampleSizeEntryCount: 0, sampleSizeArray: nil, sampleBufferOut: &sample), noErr)
-                let pcm = try XCTUnwrap(sample)
-                XCTAssertEqual(CMSampleBufferSetDataBufferFromAudioBufferList(pcm, blockBufferAllocator: nil,
-                    blockBufferMemoryAllocator: nil, flags: 0, bufferList: buffer.audioBufferList), noErr)
-                XCTAssertEqual(CMSampleBufferSetDataReady(pcm), noErr)
-                try track.append(pcm)
+            for sample in try samples(channels: channels) {
+                try track.append(sample)
             }
             let done = expectation(description: "AAC finalized")
             track.finish { report in
@@ -62,5 +41,54 @@ final class MeetingProbeTests: XCTestCase {
             try file.read(into: decoded)
             XCTAssertTrue((0..<Int(decoded.frameLength)).contains { abs(decoded.floatChannelData![0][$0]) > 0.1 })
         }
+    }
+
+    private func samples(channels: Int, offset: Int = 0) throws -> [CMSampleBuffer] {
+        var result: [CMSampleBuffer] = []
+        let rate: Int32 = channels == 1 ? 44100 : 48000
+        let frames = Int(rate / 10)
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: Double(rate),
+                                                channels: AVAudioChannelCount(channels)))
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)))
+        buffer.frameLength = buffer.frameCapacity
+        for channel in 0..<channels {
+            for i in 0..<frames {
+                buffer.floatChannelData![channel][i] = 0.3 * sin(2 * Float.pi * 440 * Float(i) / Float(rate))
+            }
+        }
+        for i in offset..<(offset + 3) {
+            var timing = CMSampleTimingInfo(duration: CMTime(value: 1, timescale: rate),
+                presentationTimeStamp: CMTime(value: Int64(100 * Int(rate) + i * frames), timescale: rate),
+                decodeTimeStamp: .invalid)
+            var sample: CMSampleBuffer?
+            XCTAssertEqual(CMSampleBufferCreate(allocator: nil, dataBuffer: nil, dataReady: false,
+                makeDataReadyCallback: nil, refcon: nil, formatDescription: format.formatDescription,
+                sampleCount: frames, sampleTimingEntryCount: 1, sampleTimingArray: &timing,
+                sampleSizeEntryCount: 0, sampleSizeArray: nil, sampleBufferOut: &sample), noErr)
+            let pcm = try XCTUnwrap(sample)
+            XCTAssertEqual(CMSampleBufferSetDataBufferFromAudioBufferList(pcm, blockBufferAllocator: nil,
+                blockBufferMemoryAllocator: nil, flags: 0, bufferList: buffer.audioBufferList), noErr)
+            XCTAssertEqual(CMSampleBufferSetDataReady(pcm), noErr)
+            result.append(pcm)
+        }
+        return result
+    }
+
+    func testSegmentedMixRetainsDelay() async throws {
+        guard #available(macOS 15, *) else { throw XCTSkip("Requires macOS 15") }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let probe = try MeetingProbe(folder: folder, bundle: "example", segmentLength: 0.2) {
+            XCTFail("Capture aborted")
+        }
+        for sample in try samples(channels: 2) { probe.enqueue(sample, role: "remote") }
+        for sample in try samples(channels: 1, offset: 2) { probe.enqueue(sample, role: "mic") }
+        let report = await probe.finish(reason: "Stopped")
+        XCTAssertTrue(report.contains("finished"), report)
+        XCTAssertTrue(report.contains("Mic: 2 parts, app: 2 parts"), report)
+        XCTAssertTrue(report.contains("review.m4a"), report)
+        let file = try AVAudioFile(forReading: folder.appendingPathComponent("review.m4a"))
+        XCTAssertEqual(Double(file.length) / file.processingFormat.sampleRate, 0.5, accuracy: 0.05)
     }
 }

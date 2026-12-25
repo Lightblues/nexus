@@ -46,7 +46,7 @@
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 Eason</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Nexus records your microphone during a meeting audio test you start.</string>
+	<string>Nexus records your microphone during a meeting recording you start.</string>
 	<key>NSUserNotificationAlertStyle</key>
 	<string>alert</string>
 </dict>

@@ -9,7 +9,7 @@ These pages describe what the code does now. Nexus is the Mac side of the ea sys
 | [tracker.md](tracker.md) | How time is recorded: polling, idle and lock rules, enrichment | The tracker's pipeline, rules, or enriched fields change |
 | [uploader.md](uploader.md) | ImageIO compression, GitHub upload, drop targets | Compression, the upload path, the uploader UI, or its config changes |
 | [memory.md](memory.md) | Memory watch: pressure notifications naming the top processes, baton machine events | The sampler, the notification rule, the event format, or its settings change |
-| [meeting-probe.md](meeting-probe.md) | Local Tencent Meeting audio test, evidence and limitations | Capture, test controls, storage or permission changes |
+| [meeting-probe.md](meeting-probe.md) | Local meeting recorder and app selection, evidence and limitations | Capture, test controls, storage or permission changes |
 | [palette.md](palette.md) | NSPanel palette, global hotkey, `nexus://`, CommandRegistry | The palette, the hotkey, the URL scheme, or a registered command changes |
 | [sync.md](sync.md) | Sync: record kinds, the server's HTTP contract, users and keys, day summaries, export, deploy | A record kind, route, merge rule, summary field, export kind, or the deploy changes |
 | [cli.md](cli.md) | The `nexus` CLI and its skill | A command, flag, or the CLI's release changes |
