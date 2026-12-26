@@ -89,6 +89,9 @@ final class MeetingProbe: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
     private let queue = DispatchQueue(label: "site.easonsi.nexus.probe")
     private let folder: URL
     private var tracks: [String: ProbeTrack] = [:]
+    private var peaks: [String: Double] = [:]
+    private var lastMeter = Date.distantPast
+    private var levels: [String: TrackLevel] = [:]
     private var recent: [String: Date] = [:]
     private var manifest: CaptureManifest
     private let pending = DispatchGroup()
@@ -133,7 +136,17 @@ final class MeetingProbe: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
                 tracks[role] = ProbeTrack(path)
             }
             try tracks[role]?.append(sample)
-            recent[role] = Date()
+            let now = Date()
+            recent[role] = now
+            if let peak = TrackLevel.peak(sample) { peaks[role] = max(peaks[role] ?? 0, peak) }
+            if now.timeIntervalSince(lastMeter) >= 0.1 {
+                lastMeter = now
+                for (key, value) in peaks { levels[key, default: TrackLevel()].update(value, at: now) }
+                peaks.removeAll(keepingCapacity: true)
+                DispatchQueue.main.async { [snapshot = levels] in
+                    if CaptureLevels.shared.start != nil { CaptureLevels.shared.levels = snapshot }
+                }
+            }
         } catch { fail(error) }
     }
 

@@ -18,6 +18,7 @@ struct MainWindowView: View {
                 Section("Activity") {
                     sidebarItem(.stats)
                     sidebarItem(.tracker)
+                    sidebarItem(.recordings)
                 }
                 if uploader.isEnabled {
                     Section("Tools") {
@@ -60,6 +61,7 @@ struct MainWindowView: View {
         switch route {
         case .stats:    StatsView()
         case .tracker:  TrackerView()
+        case .recordings: RecordingLibrary()
         case .uploader: UploaderView()
         case .settings: SettingsView()
         }

@@ -6,7 +6,7 @@ import ScreenCaptureKit
 final class ProbeController {
     private enum State { case idle, preparing, recording, stopping }
     private var state = State.idle
-    let transcription = LocalTranscription()
+    let transcription = LocalTranscription.shared
     var idle: Bool { state == .idle }
     private var stopAction: (() async -> Void)?
     private var deadline: Task<Void, Never>?
@@ -173,6 +173,7 @@ final class ProbeController {
             catch { reason = error.localizedDescription }
             let report = await probe.finish(reason: reason)
             if autoTranscribe { self?.transcription.submit(folder) }
+            CaptureLevels.shared.change += 1
             self?.reset()
             guard self?.quitting == false else { return }
             let result = NSAlert()
@@ -189,6 +190,10 @@ final class ProbeController {
         button?.image = NSImage(systemSymbolName: "record.circle.fill", accessibilityDescription: "Recording")
         button?.contentTintColor = .systemRed
         try await stream.startCapture()
+        CaptureLevels.shared.title = title
+        CaptureLevels.shared.levels = [:]
+        CaptureLevels.shared.stop = { [weak self] in self?.stop() }
+        CaptureLevels.shared.start = Date()
         state = .recording
         if stopRequested { stop(); return }
         deadline = Task { [weak self] in
@@ -210,6 +215,8 @@ final class ProbeController {
     private func stop() {
         if state == .preparing { stopRequested = true; return }
         guard state == .recording, let action = stopAction else { return }
+        CaptureLevels.shared.start = nil
+        CaptureLevels.shared.stop = nil
         state = .stopping
         deadline?.cancel()
         Task { await action() }

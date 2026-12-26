@@ -1,0 +1,213 @@
+import SwiftUI
+import AVFoundation
+import UniformTypeIdentifiers
+
+struct RecordingLibrary: View {
+    @ObservedObject private var live = CaptureLevels.shared
+    @ObservedObject private var asr = LocalTranscription.shared
+    @State private var items: [Recording] = []
+    @State private var selection: URL?
+    @State private var search = ""
+    @State private var importing = false
+    @State private var message: String?
+    @State private var rename: String = ""
+    @State private var editing = false
+    @State private var trash = false
+    @State private var replace = false
+    private var matching: [Recording] {
+        items.filter { search.isEmpty || $0.title.localizedCaseInsensitiveContains(search) }
+    }
+    private var current: Recording? { matching.first { $0.id == selection } }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            MeterStrip()
+            HStack {
+                TextField("Search recordings", text: $search).textFieldStyle(.roundedBorder)
+                if importing { ProgressView().controlSize(.small) }
+                Button { pick() } label: { Label("Import…", systemImage: "square.and.arrow.down") }
+                    .disabled(importing)
+            }.padding(12)
+            Divider()
+            HSplitView {
+                List(matching, selection: $selection) { item in
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(item.title).fontWeight(.medium).lineLimit(2)
+                        Text(item.started.formatted(date: .abbreviated, time: .shortened))
+                        HStack {
+                            Text(clock(item.duration))
+                            if item.partial { Text("Partial").foregroundColor(.orange) }
+                            if asr.pending.contains(item.id.path) { ProgressView().controlSize(.small) }
+                        }
+                    }.font(.callout).padding(.vertical, 6)
+                }.frame(minWidth: 145, idealWidth: 215, maxWidth: 320)
+                if let item = current {
+                    VStack(spacing: 0) {
+                        HStack {
+                            Text(item.title).font(.headline).lineLimit(1)
+                            Spacer()
+                            Button { NSWorkspace.shared.open(item.id) } label: { Image(systemName: "folder") }
+                                .help("Reveal files")
+                            Menu {
+                                Button("Rename…") { rename = item.title; editing = true }
+                                Button("Move to Trash…") { trash = true }.disabled(asr.pending.contains(item.id.path))
+                            } label: { Image(systemName: "ellipsis.circle") }.fixedSize()
+                        }.padding(12)
+                        RecordingDetail(item: item, replace: $replace).id(item.id)
+                    }.frame(minWidth: 290, maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    VStack(spacing: 12) {
+                        Image(systemName: "waveform").font(.largeTitle)
+                        Text(items.isEmpty ? "Import audio or video to get started" : "Select a recording")
+                    }.foregroundColor(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+        }
+        .onAppear { refresh() }
+        .onChange(of: live.change) { _ in refresh() }
+        .onChange(of: search) { _ in if current == nil { selection = matching.first?.id } }
+        .alert("Rename recording", isPresented: $editing) {
+            TextField("Title", text: $rename)
+            Button("Save") {
+                do { try current?.rename(rename.trimmingCharacters(in: .whitespacesAndNewlines)); refresh() }
+                catch { message = error.localizedDescription }
+            }.disabled(rename.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Button("Cancel", role: .cancel) {}
+        }
+        .alert("Move recording and transcript to Trash?", isPresented: $trash) {
+            Button("Move to Trash", role: .destructive) {
+                guard let item = current, !asr.pending.contains(item.id.path) else { return }
+                do { try FileManager.default.trashItem(at: item.id, resultingItemURL: nil); refresh() }
+                catch { message = error.localizedDescription }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("The original imported file will stay in place.") }
+        .alert("Replace the generated transcript and any edits?", isPresented: $replace) {
+            Button("Replace", role: .destructive) { if let item = current { asr.submit(item.id) } }
+            Button("Cancel", role: .cancel) {}
+        }
+        .alert("Recording library", isPresented: Binding(get: { message != nil }, set: { _ in message = nil })) {
+            Button("OK") {}
+        } message: { Text(message ?? "") }
+    }
+
+    private func refresh() {
+        items = Recording.scan()
+        if current == nil { selection = matching.first?.id }
+    }
+
+    private func pick() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.audio, .movie]
+        panel.message = "Save an audio copy in Nexus and transcribe locally if available."
+        guard panel.runModal() == .OK, let file = panel.url else { return }
+        importing = true
+        Task {
+            defer { importing = false }
+            do {
+                let folder = try await Recording.imported(file)
+                search = ""
+                refresh()
+                selection = items.first { $0.id.lastPathComponent == folder.lastPathComponent }?.id
+                if asr.available { asr.submit(folder) }
+            } catch { message = error.localizedDescription }
+        }
+    }
+}
+
+private func clock(_ seconds: Double) -> String {
+    let t = Int(max(0, seconds))
+    return String(format: "%02d:%02d", t / 60, t % 60)
+}
+
+private struct RecordingDetail: View {
+    let item: Recording
+    @Binding var replace: Bool
+    @ObservedObject private var live = CaptureLevels.shared
+    @ObservedObject private var asr = LocalTranscription.shared
+    @State private var player: AVAudioPlayer?
+    @State private var position: Double = 0
+    @State private var playing = false
+    @State private var transcript: Recording.Transcript?
+    @State private var follow = true
+    private var active: Int? { transcript?.active(at: position) }
+    private var busy: Bool { asr.pending.contains(item.id.path) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let player {
+                HStack {
+                    Button {
+                        if playing { player.pause(); playing = false }
+                        else { play(from: position >= player.duration ? 0 : position) }
+                    } label: { Image(systemName: playing ? "pause.fill" : "play.fill") }
+                    Text(clock(position))
+                    Slider(value: Binding(get: { position }, set: { position = $0; player.currentTime = $0 }),
+                           in: 0...max(0.01, player.duration))
+                    Text(clock(player.duration))
+                }.monospacedDigit().padding(12)
+            } else { Text("Playback unavailable · Check source files").foregroundColor(.secondary) }
+            Divider()
+            HStack {
+                if busy { ProgressView().controlSize(.small); Text("Transcribing…") }
+                else if asr.available {
+                    Button(transcript == nil ? "Transcribe" : "Transcribe again") {
+                        if transcript == nil { asr.submit(item.id) } else { replace = true }
+                    }
+                } else { Text("ASR unavailable") }
+                Spacer()
+                if transcript != nil {
+                    Toggle("Follow", isOn: $follow)
+                    Button("Markdown") { NSWorkspace.shared.open(item.markdown) }
+                }
+            }.controlSize(.small).padding(10)
+            if asr.failed.contains(item.id.path) { Text("Transcription failed. Check the local runtime and retry.").foregroundColor(.orange) }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 4) {
+                        if let transcript {
+                            ForEach(transcript.tracks.keys.sorted(), id: \.self) { role in
+                                Text("\(role.capitalized) · \(transcript.tracks[role] ?? "")").font(.caption).foregroundColor(.secondary)
+                            }
+                            ForEach(transcript.segments.indices, id: \.self) { i in
+                                let line = transcript.segments[i]
+                                Button { play(from: line.start) } label: {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text("\(clock(line.start))   \(line.source)").font(.caption.monospacedDigit())
+                                            .foregroundColor(.accentColor)
+                                        Text(line.text).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                                    }.padding(8).frame(maxWidth: .infinity, alignment: .leading)
+                                        .background(Color.accentColor.opacity(active == i ? 0.12 : 0), in: RoundedRectangle(cornerRadius: 7))
+                                }.buttonStyle(.plain).id(i)
+                            }
+                        } else if !busy { Text("No transcript yet").foregroundColor(.secondary) }
+                    }.padding(10)
+                }.onChange(of: active) { i in if follow && playing, let i { proxy.scrollTo(i, anchor: .center) } }
+            }
+        }
+        .onAppear {
+            player = try? AVAudioPlayer(contentsOf: item.playback)
+            transcript = item.transcript()
+        }
+        .onChange(of: live.change) { _ in transcript = item.transcript() }
+        .onDisappear { player?.stop(); playing = false }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { notice in
+            if (notice.object as? NSWindow)?.title == MainRoute.recordings.label {
+                player?.pause()
+                playing = false
+            }
+        }
+        .onReceive(Timer.publish(every: 0.2, on: .main, in: .common).autoconnect()) { _ in
+            guard playing, let player else { return }
+            playing = player.isPlaying
+            position = playing ? player.currentTime : player.duration
+        }
+    }
+
+    private func play(from time: Double) {
+        guard let player else { return }
+        player.currentTime = time
+        position = time
+        playing = player.play()
+    }
+}

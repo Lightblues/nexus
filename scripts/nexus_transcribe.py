@@ -13,15 +13,15 @@ import numpy as np
 
 RATE = 16000
 MODEL = "Qwen3-ASR-1.7B-4bit"
-LABEL = {"mic": "麦克风", "remote": "应用音频"}
+LABEL = {"mic": "麦克风", "remote": "应用音频", "import": "导入文件"}
 SILENT = "全程静音，未转写"
 EMPTY = "没有检测到清晰语音"
 
 
-def decode(path, ffmpeg):
+def decode(path, ffmpeg, seek=()):
     data = subprocess.check_output([
         ffmpeg, "-nostdin", "-v", "error", "-protocol_whitelist", "file",
-        "-f", "mov", "-i", str(path), "-ac", "1", "-ar", str(RATE), "-f", "f32le", "-"
+        *seek, "-f", "mov", "-i", str(path), "-ac", "1", "-ar", str(RATE), "-f", "f32le", "-"
     ], timeout=120)
     samples = np.frombuffer(data, dtype="<f4")
     if not samples.size or not np.isfinite(samples).all():
@@ -31,6 +31,16 @@ def decode(path, ffmpeg):
 
 def windows(folder, parts, ffmpeg):
     # Keep adjacent 30s segments together. Never close a missing interval by concatenation.
+    if len(parts) == 1 and parts[0]["role"] == "import":
+        path = folder / "review.m4a"
+        duration = parts[0]["end"]
+        if path.is_symlink() or not 0 < duration <= 86400:
+            raise ValueError("Invalid import")
+        for offset in range(0, math.ceil(duration), 120):
+            if duration - offset < 0.01:
+                break
+            yield offset, decode(path, ffmpeg, ("-ss", str(offset), "-t", "120"))
+        return
     buffers = []
     start = end = 0
     for part in sorted(parts, key=lambda p: p["start"]):
@@ -101,7 +111,8 @@ def transcribe(folder, manifest, engine, ffmpeg):
         raise ValueError("Recording is not finalized")
     origin = min((p["start"] for p in manifest["parts"]), default=0)
     rows, status = [], {}
-    for role in LABEL:
+    roles = ("import",) if manifest.get("bundle") == "Imported" else ("mic", "remote")
+    for role in roles:
         parts = [p for p in manifest["parts"] if p["role"] == role]
         status[role] = SILENT if parts else "没有录到此轨"
         count = 0

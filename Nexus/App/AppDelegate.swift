@@ -108,6 +108,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         let mainItem = NSMenuItem(title: "Show Main Window", action: #selector(showMainWindow), keyEquivalent: "")
         menu.addItem(mainItem)
+        menu.addItem(NSMenuItem(title: "Recordings", action: #selector(openRecordings), keyEquivalent: ""))
+        if CaptureLevels.shared.start != nil {
+            let meters = NSMenuItem()
+            let view = NSHostingView(rootView: MeterStrip())
+            view.frame = NSRect(x: 0, y: 0, width: 330, height: 104)
+            meters.view = view
+            menu.addItem(meters)
+        }
         if #available(macOS 15, *) {
             menu.addItem(NSMenuItem(title: probe.label, action: #selector(toggleProbe), keyEquivalent: ""))
         }
@@ -121,6 +129,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem?.button?.performClick(nil)
         // Reset menu so left-click goes back to popover toggle.
         statusItem?.menu = nil
+    }
+
+    @objc private func openRecordings() {
+        environment.mainWindow.show(route: .recordings)
     }
 
     @objc private func toggleProbe() {

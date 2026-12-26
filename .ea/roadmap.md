@@ -40,11 +40,13 @@ Deferred by the user; needs open question 1 settled first.
 This local track can be evaluated independently of the numbered rounds. It leaves round 5 deferred and the existing release order unchanged. P0 is the next design to validate. Later stages are options pending results.
 
 - [ ] P0a: [local test tool](docs/meeting-probe.md) shipped in nexus-022. The initial Tencent and WeCom application tracks decoded to silence. Retest with a known audible remote marker before judging isolation. Repeat for Feishu and WeChat.
-- [ ] P0b: nexus-023 adds local app selection, manual stop, segmented recording and a review mix. Remaining: crash recovery and retry, palette controls with origin checks, meters and long-call validation.
+- [ ] P0b: nexus-023 adds local app selection, manual stop, segmented recording and a review mix. Remaining: crash recovery and retry, palette controls with origin checks and long-call validation.
+- [x] nexus-026: live dual meters, searchable local recording library, rename and Trash, playback with transcript seeking, and local audio/video import for ASR.
 - [x] P1a: compared local ASR on bilingual fixtures. [nexus-024](docs/meeting-probe.md#local-transcripts-nexus-024) adds local Silero VAD and Qwen3-ASR 1.7B, automatic timed Markdown and JSON on the configured Mac.
 - [ ] P1b: package the inference runtime, validate on real bilingual calls, guard vocabulary prompts against copying, and support durable retries.
 - [ ] P1c: evidence-linked Markdown / HTML summaries. Evaluate a TypeScript worker.
-- [ ] P2: pilot jig/agent-pi for questions over one session with scoped native tools.
+Agent work below is on hold pending a fresh requirements and UX review (2026-12-26).
+- [ ] P2: reconsider questions over one session and whether an agent runtime is needed.
 - [ ] P3: opt-in screen keyframes, accessible text and OCR aligned to speech.
 - [ ] P4: search across selected local sessions and return source timestamps.
 - [ ] P5: review and delegate selected context to baton or Paseo, subject to the open integration decisions.

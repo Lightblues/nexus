@@ -28,3 +28,13 @@ The local prototype uses ~/Library/Application Support/site.easonsi.nexus/ASR-ev
 Reads finished or partial v1 manifests, orders the two sources independently, trims AAC padding, and processes bounded windows. Zero samples skip inference. Silero VAD selects speech. Short adjacent regions are grouped and Qwen transcribes them. The worker flags excessive or repeated output and writes transcript.json (seconds from earliest part, source and text) and transcript.md atomically per file, in the same local session directory. The timestamps are approximate speech boundaries. A track is not a speaker. Muting or a quiet meeting can legitimately yield a silent application track. Only a known audible remote marker can test isolation. Confirm low-volume speech against the recording before relying on it.
 
 Run scripts/test_nexus_transcribe.py with the configured Python interpreter. For a full check use two known speech fixtures at different manifest offsets, then listen to a consented call with distinct markers on each side. No automatic summarization or uploads.
+
+## Library and live levels (nexus-026)
+
+Choose Recordings from the status menu or sidebar. The library lists finished and partial v1 sessions by start time, including local imports. Legacy probe folders lack a manifest. Search matches titles. Rename changes title.txt only. Moving a session to Trash requires confirmation and moves its local transcript and audio together. Keep copies of any manual edits before retranscribing.
+
+Play review.m4a, scrub the slider or select a transcript line to seek to its approximate start. Follow scrolls to the active segment. Markdown opens the generated file. Transcription requires the configured local runtime. The queue is shared with capture.
+
+During capture the library and status menu display each track's PCM peak on a -60 to 0 dBFS scale. Silent indicates a low peak. Quiet means eight seconds below the display floor. No buffers means callbacks with supported PCM have not arrived for two seconds. The existing capture health check still handles sustained missing callbacks. No floating panel appears.
+
+Import selects a local audio or movie file readable by AVFoundation. Export cloud recordings using the provider's download controls first. Nexus saves a private M4A copy of the first audio stream, preserves the source, and labels it File. The date is the import date. Video frames and additional streams are excluded. The worker decodes imports up to 24 hours in 120-second windows. Words spanning boundaries can be split. No external account, cloud upload, speaker attribution or external recorder integration is involved.

@@ -2,7 +2,8 @@ import AppKit
 
 /// Run one offline worker at a time, independently of the capture queue.
 @MainActor
-final class LocalTranscription {
+final class LocalTranscription: ObservableObject {
+    static let shared = LocalTranscription()
     private let queue = DispatchQueue(label: "site.easonsi.nexus.transcription", qos: .utility)
     private let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("site.easonsi.nexus")
@@ -10,8 +11,8 @@ final class LocalTranscription {
     private var python: URL { runtime.appendingPathComponent(".venv/bin/python") }
     private var script: URL? { Bundle.main.url(forResource: "nexus_transcribe", withExtension: "py") }
     private let ffmpeg = "/opt/homebrew/bin/ffmpeg"
-    private var pending = Set<String>()
-    private var failed = Set<String>()
+    @Published private(set) var pending = Set<String>()
+    @Published private(set) var failed = Set<String>()
 
     var available: Bool {
         let fm = FileManager.default
@@ -39,6 +40,7 @@ final class LocalTranscription {
             } catch { success = false }
             DispatchQueue.main.async { [weak self] in
                 self?.pending.remove(folder.path)
+                CaptureLevels.shared.change += 1
                 if !success { self?.failed.insert(folder.path) }
             }
         }

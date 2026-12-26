@@ -39,6 +39,15 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual([s["start"] for s in result["segments"]], [0.1, 1.1, 3.1])
         self.assertEqual(result["segments"][0]["role"], "remote")
 
+    @patch("nexus_transcribe.decode")
+    def test_import_keeps_offsets_and_source(self, decode):
+        decode.return_value = np.ones(worker.RATE)
+        manifest = dict(version=1, state="finished", bundle="Imported",
+                        parts=[dict(role="import", name="review.m4a", start=0, end=123)])
+        result = worker.transcribe(Path("."), manifest, Engine(), "ffmpeg")
+        self.assertEqual(list(result["tracks"]), ["import"])
+        self.assertEqual([s["start"] for s in result["segments"]], [0.1, 120.1])
+
     def test_invalid_path(self):
         with self.assertRaises(ValueError):
             run([dict(part("mic", 1), name="../other.m4a")])

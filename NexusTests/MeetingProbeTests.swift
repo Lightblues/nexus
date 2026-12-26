@@ -23,6 +23,55 @@ final class MeetingProbeTests: XCTestCase {
         XCTAssertTrue(source.preferred)
     }
 
+    func testMetersDistinguishMissingBuffersFromSilence() throws {
+        let start = Date()
+        var level = TrackLevel()
+        let now = start.addingTimeInterval(10)
+        XCTAssertEqual(level.label(at: now, since: start), "No buffers")
+        level.update(0, at: now)
+        XCTAssertEqual(level.label(at: now, since: start), "Quiet")
+        for sample in try samples(channels: 2) {
+            let peak = try XCTUnwrap(TrackLevel.peak(sample))
+            XCTAssertEqual(peak, 0.3, accuracy: 0.001)
+            level.update(peak, at: now)
+            XCTAssertGreaterThan(level.value, 0.7)
+        }
+    }
+
+    func testLibraryImport() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("Talk.m4a")
+        let writer = ProbeTrack(file)
+        for pcm in try samples(channels: 1) { try writer.append(pcm) }
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            writer.finish { _ in done.resume() }
+        }
+        let before = try Data(contentsOf: file)
+        let folder = try await Recording.imported(file, in: root)
+        let item = try XCTUnwrap(Recording.scan(in: root).first)
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: item.id.path)[.systemFileNumber] as? NSNumber,
+                       try FileManager.default.attributesOfItem(atPath: folder.path)[.systemFileNumber] as? NSNumber)
+        XCTAssertEqual(item.title, "Talk")
+        XCTAssertGreaterThan(item.duration, 0.2)
+        try item.rename("Review")
+        XCTAssertEqual(Recording.scan(in: root).first?.title, "Review")
+        XCTAssertEqual(try Data(contentsOf: file), before)
+        XCTAssertGreaterThan(try AVAudioFile(forReading: item.playback).length, 0)
+    }
+
+    func testTranscriptSelection() {
+        let transcript = Recording.Transcript(tracks: [:], segments: [
+            .init(role: "import", start: 2, end: 4, text: "A"),
+            .init(role: "import", start: 5, end: 8, text: "B")
+        ])
+        XCTAssertNil(transcript.active(at: 1))
+        XCTAssertEqual(transcript.active(at: 2), 0)
+        XCTAssertNil(transcript.active(at: 4))
+        XCTAssertEqual(transcript.active(at: 6), 1)
+    }
+
     func testMissingTrack() {
         let track = ProbeTrack(URL(fileURLWithPath: "/unused"))
         track.finish { XCTAssertEqual($0, "Missing audio buffers") }
