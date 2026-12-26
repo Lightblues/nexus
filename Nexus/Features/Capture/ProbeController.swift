@@ -119,7 +119,11 @@ final class ProbeController {
         automatic.isEnabled = transcription.available
         automatic.state = automatic.isEnabled ? .on : .off
         if !automatic.isEnabled { automatic.title = "Local transcription unavailable" }
-        let controls = NSStackView(views: [picker, automatic])
+        let mix = NSButton(checkboxWithTitle: "Send mic + app to BlackHole 2ch", target: nil, action: nil)
+        mix.state = .off
+        mix.isEnabled = LiveMix.device != nil && device.uniqueID != LiveMix.uid
+        if !mix.isEnabled { mix.title = "Needs BlackHole 2ch (48 kHz) + separate mic" }
+        let controls = NSStackView(views: [picker, automatic, mix])
         controls.orientation = .vertical
         controls.alignment = .leading
         controls.spacing = 8
@@ -131,6 +135,8 @@ final class ProbeController {
         Choose the app playing the call. All audio from that app may be recorded. Get everyone's consent first.
 
         \(device.localizedName) records even if muted in the call. Use headphones. Right-click Nexus to stop. Files stay on this Mac.
+
+        BlackHole lets other apps hear both tracks. Keep the call on a physical mic. In WeType select BlackHole and start its recorder separately.
         """
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Test 60s")
@@ -164,7 +170,8 @@ final class ProbeController {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
         guard device.isConnected else { throw ProbeFailure.mic }
-        let probe = try MeetingProbe(folder: folder, bundle: source.bundle, segmentLength: timed ? 90 : 30) { [weak self] in self?.stop() }
+        CaptureLevels.shared.title = title + (mix.state == .on ? " · BlackHole 2ch" : "")
+        let probe = try MeetingProbe(folder: folder, bundle: source.bundle, segmentLength: timed ? 90 : 30, forward: mix.state == .on) { [weak self] in self?.stop() }
         let stream = SCStream(filter: filter, configuration: config, delegate: probe)
         try probe.attach(to: stream)
         stopAction = { [weak self] in
@@ -190,7 +197,6 @@ final class ProbeController {
         button?.image = NSImage(systemSymbolName: "record.circle.fill", accessibilityDescription: "Recording")
         button?.contentTintColor = .systemRed
         try await stream.startCapture()
-        CaptureLevels.shared.title = title
         CaptureLevels.shared.levels = [:]
         CaptureLevels.shared.stop = { [weak self] in self?.stop() }
         CaptureLevels.shared.start = Date()

@@ -38,3 +38,11 @@ Play review.m4a, scrub the slider or select a transcript line to seek to its app
 During capture the library and status menu display each track's PCM peak on a -60 to 0 dBFS scale. Silent indicates a low peak. Quiet means eight seconds below the display floor. No buffers means callbacks with supported PCM have not arrived for two seconds. The existing capture health check still handles sustained missing callbacks. No floating panel appears.
 
 Import selects a local audio or movie file readable by AVFoundation. Export cloud recordings using the provider's download controls first. Nexus saves a private M4A copy of the first audio stream, preserves the source, and labels it File. The date is the import date. Video frames and additional streams are excluded. The worker decodes imports up to 24 hours in 120-second windows. Words spanning boundaries can be split. No external account, cloud upload, speaker attribution or external recorder integration is involved.
+
+## Optional live output (nexus-027)
+
+Select **Send mic + app to BlackHole 2ch** per recording. Requires the BlackHole 2ch driver at 48 kHz and a separate default mic. Keep the conference on a physical microphone to avoid feedback. Any app listening to BlackHole can receive both sources, including your mic while muted in the meeting. Get permission for third-party processing first.
+
+In WeType settings select 语音输入 → 麦克风 → BlackHole 2ch, dismiss the device preview, then start a fresh AI recorder session. Verify live text. Stop the recorder independently and restore the preferred WeType mic after use. This also affects ordinary dictation. Nexus never switches default devices or controls WeType.
+
+The Core Audio callback targets only BlackHole2ch_UID. Both inputs are downmixed to mono, resampled to 48 kHz and summed at half gain into both channels. Each queue holds at most 250 ms. Underflow produces silence. This is a low-latency monitor without timestamp alignment. Output failure disables forwarding and warns without stopping local capture. No automatic reconnect.

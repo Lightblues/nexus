@@ -100,14 +100,29 @@ final class MeetingProbe: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
     private var failure: String?
     private let interrupted: () -> Void
     private let segmentLength: Double
+    private var mix: LiveMix?
 
-    init(folder: URL, bundle: String, segmentLength: Double = 30, interrupted: @escaping () -> Void) throws {
+    init(folder: URL, bundle: String, segmentLength: Double = 30, forward: Bool = false, interrupted: @escaping () -> Void) throws {
         self.folder = folder
         self.segmentLength = segmentLength
         manifest = CaptureManifest(bundle: bundle)
         self.interrupted = interrupted
         super.init()
         try manifest.save(in: folder)
+        if forward {
+            mix = LiveMix()
+            if mix == nil { reportMixFailure() }
+        }
+    }
+
+    private func reportMixFailure() {
+        DispatchQueue.main.async {
+            CaptureLevels.shared.title = CaptureLevels.shared.title.replacingOccurrences(of: " · BlackHole 2ch", with: "")
+            let alert = NSAlert()
+            alert.messageText = "BlackHole output unavailable"
+            alert.informativeText = "Recording locally only. Check the virtual device and its 48 kHz format."
+            alert.runModal()
+        }
     }
 
     func attach(to stream: SCStream) throws {
@@ -136,6 +151,10 @@ final class MeetingProbe: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
                 tracks[role] = ProbeTrack(path)
             }
             try tracks[role]?.append(sample)
+            if mix?.feed(sample, microphone: role == "mic") == false {
+                mix = nil
+                reportMixFailure()
+            }
             let now = Date()
             recent[role] = now
             if let peak = TrackLevel.peak(sample) { peaks[role] = max(peaks[role] ?? 0, peak) }
@@ -203,6 +222,7 @@ final class MeetingProbe: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
         let snapshot: CaptureManifest = await withCheckedContinuation { continuation in
             queue.async {
                 self.closed = true
+                self.mix = nil
                 self.seal("mic")
                 self.seal("remote")
                 self.pending.notify(queue: self.queue) {

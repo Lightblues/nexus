@@ -4,6 +4,34 @@ import XCTest
 @testable import Nexus
 
 final class MeetingProbeTests: XCTestCase {
+    func testLiveMixConvertsMonoAndStereo() throws {
+        let bus = MixBus()
+        for n in [1, 2] {
+            let sample = try XCTUnwrap(samples(channels: n).first)
+            XCTAssertTrue(bus.feed(sample, microphone: n == 1))
+        }
+        var stereo = [Float](repeating: 0, count: 9602)
+        stereo.withUnsafeMutableBufferPointer { bus.render($0) }
+        XCTAssertEqual(stereo[54], 0.3, accuracy: 0.001)
+        XCTAssertEqual(stereo[9598], -0.0173, accuracy: 0.001)
+        XCTAssertEqual(stereo[9600], 0)
+    }
+
+    func testLiveMix() {
+        let bus = MixBus()
+        bus.write([1, -1, 0.5], microphone: true)
+        bus.write([-1, 0], microphone: false)
+        var stereo = [Float](repeating: 9, count: 8)
+        stereo.withUnsafeMutableBufferPointer { bus.render($0) }
+        XCTAssertEqual(stereo, [0, 0, -0.5, -0.5, 0.25, 0.25, 0, 0])
+        XCTAssertTrue(bus.heartbeat())
+        XCTAssertFalse(bus.heartbeat())
+        var fifo = MixFIFO()
+        fifo.push(1)
+        for _ in 0..<12000 { fifo.push(0) }
+        XCTAssertEqual(fifo.pop(), 0)
+    }
+
     @MainActor
     func testCapturePermissionRouting() {
         let denied = NSError(domain: SCStreamError.errorDomain, code: SCStreamError.userDeclined.rawValue)

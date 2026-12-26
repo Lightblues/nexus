@@ -39,6 +39,7 @@ Deferred by the user; needs open question 1 settled first.
 
 This local track can be evaluated independently of the numbered rounds. It leaves round 5 deferred and the existing release order unchanged. P0 is the next design to validate. Later stages are options pending results.
 
+- [x] Optional live mic + app mix to BlackHole 2ch for a separately started recorder (nexus-027). Verify a real two-party call before relying on it.
 - [ ] P0a: [local test tool](docs/meeting-probe.md) shipped in nexus-022. The initial Tencent and WeCom application tracks decoded to silence. Retest with a known audible remote marker before judging isolation. Repeat for Feishu and WeChat.
 - [ ] P0b: nexus-023 adds local app selection, manual stop, segmented recording and a review mix. Remaining: crash recovery and retry, palette controls with origin checks and long-call validation.
 - [x] nexus-026: live dual meters, searchable local recording library, rename and Trash, playback with transcript seeking, and local audio/video import for ASR.
