@@ -17,6 +17,26 @@ final class MeetingProbeTests: XCTestCase {
         XCTAssertEqual(stereo[9600], 0)
     }
 
+    func testRecorderOwnership() {
+        XCTAssertTrue(RecorderPolicy.canStart(input: .inactive, idleButton: true, recording: false))
+        for input in [WeTypeInput.active, .unknown, .wrong, .failed] {
+            XCTAssertFalse(RecorderPolicy.canStart(input: input, idleButton: true, recording: false))
+        }
+        XCTAssertFalse(RecorderPolicy.canStart(input: .inactive, idleButton: true, recording: true))
+        XCTAssertFalse(RecorderPolicy.canStart(input: .inactive, idleButton: false, recording: false))
+        for mask in 0...7 {
+            XCTAssertEqual(RecorderPolicy.canStop(rowMatches: mask & 1 != 0, buttonMatches: mask & 2 != 0,
+                                                   uninterrupted: mask & 4 != 0), mask == 7)
+        }
+    }
+
+    func testRestoreOnlyOwnedMicChange() {
+        XCTAssertEqual(RecorderPolicy.restore(previous: "自动检测", current: "BlackHole 2ch"), "自动检测")
+        XCTAssertNil(RecorderPolicy.restore(previous: "Built-in", current: "AirPods"))
+        XCTAssertNil(RecorderPolicy.restore(previous: nil, current: "BlackHole 2ch"))
+        XCTAssertNil(RecorderPolicy.restore(previous: "BlackHole 2ch", current: "BlackHole 2ch"))
+    }
+
     func testWeTypeInput() {
         XCTAssertEqual(WeTypeInput.classify(nil, target: 5), .unknown)
         XCTAssertEqual(WeTypeInput.classify([5], target: nil), .unknown)

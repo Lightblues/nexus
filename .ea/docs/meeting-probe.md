@@ -43,7 +43,7 @@ Import selects a local audio or movie file readable by AVFoundation. Export clou
 
 Select **Send mic + app to BlackHole 2ch** per recording. Requires the BlackHole 2ch driver at 48 kHz and a separate default mic. Keep the conference on a physical microphone to avoid feedback. Any app listening to BlackHole can receive both sources, including your mic while muted in the meeting. Get permission for third-party processing first.
 
-In WeType settings select 语音输入 → 麦克风 → BlackHole 2ch, dismiss the device preview, then start a fresh AI recorder session. Verify live text. Stop the recorder independently and restore the preferred WeType mic after use. This also affects ordinary dictation. Nexus never switches default devices or controls WeType.
+In WeType settings select 语音输入 → 麦克风 → BlackHole 2ch, dismiss the device preview, then start a fresh AI recorder session. Verify live text. Stop the recorder independently and restore the preferred WeType mic after use. This also affects ordinary dictation. Manual forwarding leaves system devices and WeType controls alone.
 
 The Core Audio callback targets only BlackHole2ch_UID. Both inputs are downmixed to mono, resampled to 48 kHz and summed at half gain into both channels. Each queue holds at most 250 ms. Underflow produces silence. This is a low-latency monitor without timestamp alignment. Output failure disables forwarding and warns without stopping local capture. No automatic reconnect.
 
@@ -52,3 +52,11 @@ The Core Audio callback targets only BlackHole2ch_UID. Both inputs are downmixed
 With forwarding enabled, right-click the status icon or open Recordings. The meter strip and status tooltip show the current WeType input check. Once per second Nexus queries Core Audio for active input devices of the WeType process. Idle means no active WeType input was detected. A different device means the current session may still use the physical mic even if settings show BlackHole. Dismiss the device picker and restart the AI recorder, then verify live text. Device activity can include preview or dictation. It cannot prove transcription or summary delivery.
 
 Keep the macOS default input and the meeting client's microphone on physical devices. WeType can override its own input independently. This check does not change preferences, start another app, or inspect transcript contents.
+
+### WeType automation (nexus-029)
+
+On macOS 15+, grant Accessibility to the signed Nexus app and leave the Chinese WeType 3.x 录音笔 window open and idle. Close its microphone picker. Keep system and call inputs on physical devices. Choose **Auto start/stop WeType via BlackHole** in Record Meeting. This option includes forwarding even if the manual output checkbox is off. It is off for each new session. Obtain consent for WeType processing before enabling. Do not use dictation or change recording sessions during the call.
+
+Nexus starts local capture first. It uses Accessibility to open WeType Settings, remember the previous microphone, select BlackHole 2ch, dismiss preview, close settings and press 开始录音. Check live text because startup can miss the first seconds. The input indicator observes Core Audio activity only. If setup fails, local recording continues. Check WeType and stop it manually if prompted. Nexus does not modify the default system input.
+
+On normal stop Nexus checks the recording row and stop control, refuses an observed interruption or changed session, then presses 结束录音 and restores the previous microphone if still on BlackHole. UI identity is best effort. Lock, crash, detached devices, UI changes and rapidly replacing one session with another can defeat these checks. Verify the mic after interruptions. No automatic sharing or scraping of summary contents. The summary view uses about:blank. Share links contain bearer tokens and should be treated as private.

@@ -86,7 +86,7 @@ final class ProbeController {
         let name = pane == "Privacy_Microphone" ? "Microphone" : "Screen & System Audio Recording"
         alert.messageText = "Nexus needs access to " + name
         alert.informativeText = "Enable Nexus in Privacy & Security → " + name +
-            ". Reopen Nexus if macOS asks, then start the recording again. Accessibility is only for Tracker."
+            ". Reopen Nexus if macOS asks, then start the recording again. Accessibility is also needed for optional WeType automation."
         alert.addButton(withTitle: "Open Settings")
         alert.addButton(withTitle: "Cancel")
         if alert.runModal() == .alertFirstButtonReturn,
@@ -123,7 +123,11 @@ final class ProbeController {
         mix.state = .off
         mix.isEnabled = LiveMix.device != nil && device.uniqueID != LiveMix.uid
         if !mix.isEnabled { mix.title = "Needs BlackHole 2ch (48 kHz) + separate mic" }
-        let controls = NSStackView(views: [picker, automatic, mix])
+        let manage = NSButton(checkboxWithTitle: "Auto start/stop WeType via BlackHole", target: nil, action: nil)
+        manage.state = .off
+        manage.isEnabled = mix.isEnabled && Permissions.isAccessibilityTrusted
+        if !Permissions.isAccessibilityTrusted { manage.title = "WeType automation needs Accessibility" }
+        let controls = NSStackView(views: [picker, automatic, mix, manage])
         controls.orientation = .vertical
         controls.alignment = .leading
         controls.spacing = 8
@@ -134,9 +138,9 @@ final class ProbeController {
         alert.informativeText = """
         Choose the app playing the call. All audio from that app may be recorded. Get everyone's consent first.
 
-        \(device.localizedName) records even if muted in the call. Use headphones. Right-click Nexus to stop. Files stay on this Mac.
+        \(device.localizedName) records even if muted in the call. Use headphones. Right-click Nexus to stop. Local files stay on this Mac.
 
-        BlackHole lets other apps hear both tracks. Keep the call on a physical mic. In WeType select BlackHole, close the device menu and start a new recording. Right-click Nexus to check WeType input.
+        BlackHole lets other apps hear both tracks. Keep the call on a physical mic. Auto mode includes forwarding and sends audio to WeType for processing. Open its idle 录音笔 window first. Nexus switches the WeType mic and restores it on stop. Check live text before relying on it.
         """
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Test 60s")
@@ -149,6 +153,8 @@ final class ProbeController {
         guard picker.indexOfSelectedItem > 0 else { throw ProbeFailure.target }
         let (source, title) = apps[picker.indexOfSelectedItem - 1]
         let autoTranscribe = automatic.state == .on
+        let recorder = manage.state == .on ? WeTypeRecorder() : nil
+        let forward = recorder != nil || mix.state == .on
         let timed = answer == .alertSecondButtonReturn
         guard !stopRequested else { reset(); return }
         guard await AVCaptureDevice.requestAccess(for: .audio) else { throw ProbeFailure.micDenied }
@@ -170,16 +176,18 @@ final class ProbeController {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
         guard device.isConnected else { throw ProbeFailure.mic }
-        CaptureLevels.shared.receiver = mix.state == .on ? .unknown : nil
-        CaptureLevels.shared.title = title + (mix.state == .on ? " · BlackHole 2ch" : "")
-        let probe = try MeetingProbe(folder: folder, bundle: source.bundle, segmentLength: timed ? 90 : 30, forward: mix.state == .on) { [weak self] in self?.stop() }
+        CaptureLevels.shared.receiver = forward ? .unknown : nil
+        CaptureLevels.shared.title = title + (forward ? " · BlackHole 2ch" : "")
+        let probe = try MeetingProbe(folder: folder, bundle: source.bundle, segmentLength: timed ? 90 : 30, forward: forward) { [weak self] in self?.stop() }
         let stream = SCStream(filter: filter, configuration: config, delegate: probe)
         try probe.attach(to: stream)
         stopAction = { [weak self] in
             var reason = "Stopped"
             do { try await stream.stopCapture() }
             catch { reason = error.localizedDescription }
-            let report = await probe.finish(reason: reason)
+            async let localReport = probe.finish(reason: reason)
+            let note = await recorder?.finish() ?? ""
+            let report = await localReport + (note.isEmpty ? "" : "\nWeType: " + note)
             if autoTranscribe { self?.transcription.submit(folder) }
             CaptureLevels.shared.change += 1
             self?.reset()
@@ -201,16 +209,23 @@ final class ProbeController {
         CaptureLevels.shared.levels = [:]
         CaptureLevels.shared.stop = { [weak self] in self?.stop() }
         CaptureLevels.shared.start = Date()
+        var automationWarning: String?
+        if let recorder {
+            await recorder.start { !self.stopRequested && CaptureLevels.shared.receiver != .failed }
+            if !recorder.problem.isEmpty {
+                automationWarning = await recorder.finish()
+            }
+        }
         state = .recording
         if stopRequested { stop(); return }
         deadline = Task { [weak self] in
-            let clock = ContinuousClock()
-            let start = clock.now
+            let start = CaptureLevels.shared.start ?? Date()
             while !Task.isCancelled {
-                let seconds = start.duration(to: clock.now).components.seconds
+                let seconds = Int(Date().timeIntervalSince(start))
                 let live = CaptureLevels.shared
                 if live.receiver != nil && live.receiver != .failed {
                     let receiver = WeTypeInput.current()
+                    recorder?.observe(receiver)
                     if live.receiver != receiver { live.receiver = receiver }
                 }
                 let route = live.receiver.map { " · " + $0.rawValue } ?? ""
@@ -223,12 +238,17 @@ final class ProbeController {
                 do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { return }
             }
         }
+        if let automationWarning {
+            let alert = NSAlert()
+            alert.messageText = "Local recording continues. Check WeType."
+            alert.informativeText = automationWarning
+            alert.runModal()
+        }
     }
 
     private func stop() {
         if state == .preparing { stopRequested = true; return }
         guard state == .recording, let action = stopAction else { return }
-        CaptureLevels.shared.receiver = nil
         CaptureLevels.shared.start = nil
         CaptureLevels.shared.stop = nil
         state = .stopping
@@ -237,6 +257,7 @@ final class ProbeController {
     }
 
     private func reset() {
+        CaptureLevels.shared.receiver = nil
         if let original { button?.image = original; button?.contentTintColor = nil; button?.toolTip = originalTip }
         original = nil
         stopAction = nil
