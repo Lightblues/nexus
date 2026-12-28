@@ -11,6 +11,10 @@ enum RecorderPolicy {
         input == .inactive && idleButton && !recording
     }
 
+    static func lostRoute(_ input: WeTypeInput) -> Bool {
+        input == .wrong || input == .failed
+    }
+
     static func canStop(rowMatches: Bool, buttonMatches: Bool, uninterrupted: Bool) -> Bool {
         rowMatches && buttonMatches && uninterrupted
     }
@@ -27,12 +31,23 @@ final class WeTypeRecorder {
     private var uninterrupted = true
     private var started = false
 
+    private var cleanup: Task<String, Never>?
+
     func observe(_ input: WeTypeInput) {
+        if started && !finished && cleanup == nil && RecorderPolicy.lostRoute(input) {
+            issue = "WeType input changed. Automatic recording interrupted."
+            cleanup = Task { [weak self] in await self?.endSession() ?? "" }
+        }
         // Reused table rows alone cannot identify a manually restarted session.
         if started && !finished && input == .inactive { uninterrupted = false }
     }
     private var settings: AXUIElement?
-    private var recorder: AXUIElement?
+    private var owner: NSRunningApplication?
+    // The recorder replaces its window when entering live mode.
+    private var recorder: AXUIElement? {
+        guard let owner, !owner.isTerminated else { return nil }
+        return window(owner, title: "录音笔")
+    }
     private var issue = ""
     private var finished = false
 
@@ -67,6 +82,9 @@ final class WeTypeRecorder {
     private func window(_ app: NSRunningApplication, title: String? = nil) -> AXUIElement? {
         let root = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(root, 0.4)
+        if app.bundleIdentifier == "com.tencent.WeTypeSettings" {
+            _ = AXUIElementSetAttributeValue(root, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+        }
         let windows: [AXUIElement] = attribute(root, kAXWindowsAttribute) ?? []
         return windows.first { title == nil || text($0) == title }
     }
@@ -117,9 +135,13 @@ final class WeTypeRecorder {
 
     private func picker() -> AXUIElement? {
         let items = nodes(settings)
-        guard let idx = items.firstIndex(where: { text($0).hasPrefix("麦克风") }),
-              idx+1 < items.count, role(items[idx+1]) == "AXImage" else { return nil }
-        return items[idx+1]
+        guard let idx = items.firstIndex(where: { text($0).hasPrefix("麦克风") }) else { return nil }
+        // Flutter may insert an unlabeled group before the device image.
+        for item in items.dropFirst(idx + 1).prefix(3) {
+            if role(item) == "AXImage" { return item }
+            if role(item) != "AXGroup" || !text(item).isEmpty { break }
+        }
+        return nil
     }
 
     private func option(_ name: String) -> AXUIElement? {
@@ -131,6 +153,7 @@ final class WeTypeRecorder {
         let url = URL(fileURLWithPath: "/Library/Input Methods/WeType.app/Contents/MacOS/WeTypeSettings.app")
         guard let app = try? await NSWorkspace.shared.openApplication(at: url, configuration: .init()),
               app.bundleIdentifier == "com.tencent.WeTypeSettings" else { return false }
+        app.unhide()
         app.activate()
         guard await wait({ settings = window(app); return nodes(settings).count > 8 }) else { return false }
         if picker() == nil {
@@ -147,15 +170,12 @@ final class WeTypeRecorder {
         }
         guard let target = option(name), select(target),
               await wait({ picker().map(text) == name }) else { return false }
-        if option(hole) != nil, let settings {
-            var pid: pid_t = 0
-            guard AXUIElementGetPid(settings, &pid) == .success,
-                  NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return false }
-            for down in [true, false] {
-                CGEvent(keyboardEventSource: nil, virtualKey: 53, keyDown: down)?.postToPid(pid)
-            }
-        }
-        return await wait { option(hole) == nil && picker().map(text) == name }
+        // The picker stays open after selection. Closing Settings dismisses
+        // the preview. Verify the persisted value in a new window.
+        closeSettings()
+        try? await Task.sleep(for: .milliseconds(1200))
+        guard await openSettings() else { return false }
+        return option(hole) == nil && picker().map(text) == name
     }
 
     private func closeSettings() {
@@ -169,7 +189,7 @@ final class WeTypeRecorder {
         guard Permissions.isAccessibilityTrusted, allowed(), WeTypeInput.current() == .inactive,
               let app = NSRunningApplication.runningApplications(withBundleIdentifier: "com.tencent.inputmethod.wetype")
                 .first(where: { window($0, title: "录音笔") != nil }) else { return }
-        recorder = window(app, title: "录音笔")
+        owner = app
         guard RecorderPolicy.canStart(input: WeTypeInput.current(), idleButton: control("开始录音") != nil,
                                       recording: marker() != nil) else { return }
         issue = "Check WeType Voice Input and select BlackHole 2ch."
@@ -177,12 +197,20 @@ final class WeTypeRecorder {
         previous = original
         guard allowed(), await change(to: hole) else { closeSettings(); return }
         closeSettings()
+        try? await Task.sleep(for: .milliseconds(800))
         issue = "WeType was not started. Check the recorder window."
         guard await wait({ WeTypeInput.current() == .inactive }), allowed(),
               let button = control("开始录音"), marker() == nil, press(button) else { return }
         started = true
         issue = "Check WeType manually. Its active input or recording could not be verified."
-        guard await wait({ control("结束录音") != nil && marker() != nil }) else { return }
+        guard await wait({ control("结束录音") != nil && marker() != nil }) else {
+            // Roll back only the transition just requested, before yielding control.
+            if let stop = control("结束录音"), control("开始录音") == nil {
+                _ = press(stop)
+                _ = await wait { control("开始录音") != nil }
+            }
+            return
+        }
         session = marker()
         stopButton = control("结束录音")
         guard await wait({ WeTypeInput.current() == .active }) else { return }
@@ -194,6 +222,11 @@ final class WeTypeRecorder {
     var problem: String { issue }
 
     func finish() async -> String {
+        if let cleanup { return await cleanup.value }
+        return await endSession()
+    }
+
+    private func endSession() async -> String {
         if finished { return issue }
         finished = true
         let front = NSWorkspace.shared.frontmostApplication

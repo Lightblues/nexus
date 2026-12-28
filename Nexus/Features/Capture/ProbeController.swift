@@ -225,9 +225,9 @@ final class ProbeController {
                 let live = CaptureLevels.shared
                 if live.receiver != nil && live.receiver != .failed {
                     let receiver = WeTypeInput.current()
-                    recorder?.observe(receiver)
                     if live.receiver != receiver { live.receiver = receiver }
                 }
+                if let input = live.receiver { recorder?.observe(input) }
                 let route = live.receiver.map { " · " + $0.rawValue } ?? ""
                 self?.button?.toolTip = "\(title) · \(seconds)s\(route) · Right-click to stop"
                 if (timed && seconds >= 60) || !device.isConnected || NSRunningApplication(processIdentifier: source.pid)?.bundleIdentifier != source.bundle {

@@ -17,6 +17,13 @@ final class MeetingProbeTests: XCTestCase {
         XCTAssertEqual(stereo[9600], 0)
     }
 
+    func testPhysicalMicFallback() {
+        XCTAssertTrue(RecorderPolicy.lostRoute(.wrong))
+        XCTAssertTrue(RecorderPolicy.lostRoute(.failed))
+        XCTAssertFalse(RecorderPolicy.lostRoute(.active))
+        XCTAssertFalse(RecorderPolicy.lostRoute(.inactive))
+    }
+
     func testRecorderOwnership() {
         XCTAssertTrue(RecorderPolicy.canStart(input: .inactive, idleButton: true, recording: false))
         for input in [WeTypeInput.active, .unknown, .wrong, .failed] {
