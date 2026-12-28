@@ -17,6 +17,12 @@ final class MeetingProbeTests: XCTestCase {
         XCTAssertEqual(stereo[9600], 0)
     }
 
+    func testWeTypeControlLabels() {
+        XCTAssertTrue(RecorderPolicy.matches("结束录音", attributes: [" ", "00:12", " 结束录音\n"]))
+        XCTAssertFalse(RecorderPolicy.matches("结束录音", attributes: ["分享", "是否结束录音"]))
+        XCTAssertFalse(RecorderPolicy.matches("开始录音", attributes: ["继续录音"]))
+    }
+
     func testPhysicalMicFallback() {
         XCTAssertTrue(RecorderPolicy.lostRoute(.wrong))
         XCTAssertTrue(RecorderPolicy.lostRoute(.failed))

@@ -11,6 +11,10 @@ enum RecorderPolicy {
         input == .inactive && idleButton && !recording
     }
 
+    static func matches(_ label: String, attributes: [String]) -> Bool {
+        attributes.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines) == label }
+    }
+
     static func lostRoute(_ input: WeTypeInput) -> Bool {
         input == .wrong || input == .failed
     }
@@ -36,7 +40,17 @@ final class WeTypeRecorder {
     func observe(_ input: WeTypeInput) {
         if started && !finished && cleanup == nil && RecorderPolicy.lostRoute(input) {
             issue = "WeType input changed. Automatic recording interrupted."
-            cleanup = Task { [weak self] in await self?.endSession() ?? "" }
+            cleanup = Task { [weak self] in
+                guard let self else { return "" }
+                let note = await self.endSession()
+                if !note.isEmpty {
+                    let alert = NSAlert()
+                    alert.messageText = "Check WeType now"
+                    alert.informativeText = note
+                    alert.runModal()
+                }
+                return note
+            }
         }
         // Reused table rows alone cannot identify a manually restarted session.
         if started && !finished && input == .inactive { uninterrupted = false }
@@ -90,7 +104,16 @@ final class WeTypeRecorder {
     }
 
     private func control(_ label: String) -> AXUIElement? {
-        nodes(recorder).first { role($0) == "AXButton" && text($0) == label }
+        // Some icon buttons have a blank title and expose their label only
+        // through AXHelp or AXDescription. Never guess by button position.
+        let keys = [kAXTitleAttribute, kAXDescriptionAttribute, kAXHelpAttribute,
+                    kAXValueAttribute, "AXLabel", "AXIdentifier"]
+        let buttons = nodes(recorder).filter { e in
+            guard role(e) == "AXButton" else { return false }
+            let labels: [String] = keys.compactMap { attribute(e, $0) }
+            return RecorderPolicy.matches(label, attributes: labels)
+        }
+        return buttons.count == 1 ? buttons.first : nil
     }
 
     private func marker() -> AXUIElement? {
@@ -243,11 +266,11 @@ final class WeTypeRecorder {
                                              buttonMatches: CFEqual(stopButton, stop), uninterrupted: uninterrupted),
                       press(stop),
                       await wait({ control("开始录音") != nil }) else {
-                    issue = "WeType session changed or unavailable. Check recording and microphone manually."
+                    issue = "WeType session changed or unavailable. It may still be recording. Check and stop it manually."
                     return issue
                 }
             } else if control("开始录音") == nil {
-                issue = "Check WeType recording and microphone manually."
+                issue = "WeType may still be recording ambient sound. Stop it manually and check its microphone now."
                 return issue
             }
         }

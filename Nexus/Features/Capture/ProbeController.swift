@@ -123,7 +123,7 @@ final class ProbeController {
         mix.state = .off
         mix.isEnabled = LiveMix.device != nil && device.uniqueID != LiveMix.uid
         if !mix.isEnabled { mix.title = "Needs BlackHole 2ch (48 kHz) + separate mic" }
-        let manage = NSButton(checkboxWithTitle: "Auto start/stop WeType via BlackHole", target: nil, action: nil)
+        let manage = NSButton(checkboxWithTitle: "WeType auto start/stop (experimental)", target: nil, action: nil)
         manage.state = .off
         manage.isEnabled = mix.isEnabled && Permissions.isAccessibilityTrusted
         if !Permissions.isAccessibilityTrusted { manage.title = "WeType automation needs Accessibility" }
@@ -140,7 +140,7 @@ final class ProbeController {
 
         \(device.localizedName) records even if muted in the call. Use headphones. Right-click Nexus to stop. Local files stay on this Mac.
 
-        BlackHole lets other apps hear both tracks. Keep the call on a physical mic. Auto mode includes forwarding and sends audio to WeType for processing. Open its idle 录音笔 window first. Nexus switches the WeType mic and restores it on stop. Check live text before relying on it.
+        BlackHole lets other apps hear both tracks. Keep the call on a physical mic. Auto mode includes forwarding and sends audio to WeType for processing. Open its idle 录音笔 window first. WeType may switch to a physical microphone after silence. Verify it stops. Nexus switches the WeType mic and restores it on stop. Check live text before relying on it.
         """
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Test 60s")
