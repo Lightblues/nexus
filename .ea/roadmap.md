@@ -76,3 +76,8 @@ Agent work below is on hold pending a fresh requirements and UX review (2026-12-
 3. **macOS floor**: raise it (13) for on-device models (26+), or keep on-device AI optional?
 
 Decided 2026-10-30: window titles and URLs sync and export as now (personal data behind the user's own key); the web app is read-only; one patch release per round.
+
+## Local testing and recorder follow-up
+
+- [x] nexus-031: side-by-side Nexus Lab and optional deferral of primary beta upgrades during active use.
+- [ ] Hold live WeType automation. Evaluate a user-initiated replay from Recordings, with device monitoring, cancellation and microphone restoration. Confirm whether the recorder overlay can be hidden through a supported control before relying on background playback.

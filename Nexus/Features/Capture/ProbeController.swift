@@ -170,9 +170,7 @@ final class ProbeController {
         config.microphoneCaptureDeviceID = device.uniqueID
         config.sampleRate = 48000
         config.channelCount = 2
-        let folder = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
-                                                 appropriateFor: nil, create: true)
-            .appendingPathComponent("site.easonsi.nexus/Recordings/Meeting-\(UUID().uuidString)")
+        let folder = Recording.root.appendingPathComponent("Meeting-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
         guard device.isConnected else { throw ProbeFailure.mic }

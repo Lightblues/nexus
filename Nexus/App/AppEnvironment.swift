@@ -64,6 +64,12 @@ final class AppEnvironment: ObservableObject {
         palette.attach(environment: self)
 
         config.bootstrap()
+        if Paths.isLab {
+            await pomodoroRepository.refresh()
+            pomodoro.hydrate()
+            Log.app.info("Lab ready without background services, sync, URL handler or global shortcut")
+            return
+        }
         notifier.setup()
 
         await pomodoroRepository.refresh()

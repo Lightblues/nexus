@@ -120,3 +120,11 @@ SADR-018 uses the same designated requirement for stable and rolling beta builds
 2. Push changes to main. Check that the nexus-beta tag points at the intended commit and the cask version has advanced before forcing scripts/beta.sh update. Verify the installed cask version and run scripts/verify-install-identity.sh /Applications/Nexus.app. If the release is delayed, keep the existing app. If an earlier local install replaced an up-to-date cask, reinstall the signed cask once.
 3. Per user and Mac, grant only needed privileges. Tracker uses Accessibility. Recording needs Microphone and Screen & System Audio Recording. Grant them to the installed copy in System Settings and reopen if requested. A denied capture offers a link to the relevant pane. A silent app track does not indicate a denied permission.
 4. The signing check establishes continuity of identity only. Device policies, revocation and macOS reauthorization can still require user interaction. Never transfer a privacy database between Macs.
+
+## Side-by-side testing (nexus-031)
+
+Use `./scripts/install-lab.sh` for local tests. It builds an ad-hoc Debug copy under `~/Applications/Nexus Lab.app` (flask icon in the menu bar, executable NexusLab, identifier site.easonsi.nexus.lab). Reinstallation asks only Lab to quit. Keep signed Nexus in /Applications. Local rebuilds can require renewed Lab permissions. Use the signed channel to validate update identity.
+
+Lab uses separate Application Support, caches, logs, preferences, database and recording paths. Only the offline ASR runtime is reused from the primary installation. Lab skips background service bootstrap, notification setup, sync, URL registration and global shortcuts. OS audio devices and external apps like WeType are still shared. A running Lab session does not authorize changes to them.
+
+On a beta Mac, place an empty `defer-update-while-running` file beside the installed updater in `~/Library/Application Support/site.easonsi.nexus/` to defer updates until a poll finds the main app closed. Remove the marker to restore automatic restarts. This needs an updated beta.sh in that directory. Do not run beta install merely to deploy local test changes.

@@ -34,7 +34,7 @@ enum Log {
 }
 
 struct AppLogger {
-    private static let subsystem = "site.easonsi.nexus"
+    private static let subsystem = Paths.bundleID
     private let osLogger: Logger
     let category: String
 

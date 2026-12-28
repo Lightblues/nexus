@@ -5,9 +5,11 @@ import AppKit
 final class LocalTranscription: ObservableObject {
     static let shared = LocalTranscription()
     private let queue = DispatchQueue(label: "site.easonsi.nexus.transcription", qos: .utility)
-    private let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("site.easonsi.nexus")
-    private var runtime: URL { support.appendingPathComponent("ASR-eval") }
+    private let support = Paths.supportDir
+    // Share only the installed offline model and interpreter, never recordings.
+    private var runtime: URL {
+        support.deletingLastPathComponent().appendingPathComponent(Paths.primaryID + "/ASR-eval")
+    }
     private var python: URL { runtime.appendingPathComponent(".venv/bin/python") }
     private var script: URL? { Bundle.main.url(forResource: "nexus_transcribe", withExtension: "py") }
     private let ffmpeg = "/opt/homebrew/bin/ffmpeg"

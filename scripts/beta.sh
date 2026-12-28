@@ -64,6 +64,11 @@ PLIST
 }
 
 update() {
+  # Opt-in per Mac. A scheduled upgrade must not interrupt a timer or recording.
+  if [[ -f "$HOME_DIR/defer-update-while-running" ]] && running; then
+    log "Nexus is running; deferring upgrade until it exits"
+    return 0
+  fi
   installed nexus@beta || { log "nexus@beta not installed"; exit 0; }
   git -C "$(brew --repository lightblues/tap)" pull -q
   if [[ ! -d /Applications/Nexus.app ]]; then
@@ -72,7 +77,11 @@ update() {
   [[ -n "$(brew outdated --cask --quiet nexus@beta)" ]] || exit 0
   local was_running=0; running && was_running=1
   log "upgrading $(brew list --cask --versions nexus@beta)"
-  quit_app
+  if [[ -f "$HOME_DIR/defer-update-while-running" ]]; then
+    if running; then return 0; fi
+  else
+    quit_app
+  fi
   # Relaunch even when brew exits non-zero for something unrelated to the cask.
   brew upgrade --cask nexus@beta || log "brew upgrade exited $?"
   [[ $was_running == 1 ]] && open -a /Applications/Nexus.app

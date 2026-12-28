@@ -16,8 +16,7 @@ struct Recording: Identifiable {
             segments.lastIndex { $0.start <= seconds && seconds < $0.end }
         }
     }
-    static let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("site.easonsi.nexus/Recordings")
+    static let root = Paths.supportDir.appendingPathComponent("Recordings")
     let id: URL
     let title: String
     let started: Date

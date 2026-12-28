@@ -58,8 +58,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = item.button {
             // SF Symbol "timer" as Template image — adapts to dark/light menu bar.
-            let image = NSImage(systemSymbolName: "timer",
-                                accessibilityDescription: "Nexus")
+            let image = NSImage(systemSymbolName: Paths.isLab ? "flask.fill" : "timer",
+                                accessibilityDescription: Paths.isLab ? "Nexus Lab" : "Nexus")
             image?.isTemplate = true
             button.image = image
             button.imagePosition = .imageLeading

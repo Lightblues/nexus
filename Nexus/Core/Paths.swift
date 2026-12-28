@@ -6,7 +6,9 @@ import Foundation
 ///   ~/Library/Caches/site.easonsi.nexus/                regenerable: thumbnails
 ///   ~/Library/Logs/site.easonsi.nexus/                  append-only: main.log
 enum Paths {
-    static let bundleID = "site.easonsi.nexus"
+    static let primaryID = "site.easonsi.nexus"
+    static let isLab = Bundle.main.bundleIdentifier == primaryID + ".lab"
+    static let bundleID = isLab ? primaryID + ".lab" : primaryID
 
     // MARK: - Roots
 
