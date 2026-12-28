@@ -117,6 +117,7 @@ final class MeetingProbe: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
 
     private func reportMixFailure() {
         DispatchQueue.main.async {
+            CaptureLevels.shared.receiver = .failed
             CaptureLevels.shared.title = CaptureLevels.shared.title.replacingOccurrences(of: " · BlackHole 2ch", with: "")
             let alert = NSAlert()
             alert.messageText = "BlackHole output unavailable"

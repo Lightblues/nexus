@@ -112,7 +112,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if CaptureLevels.shared.start != nil {
             let meters = NSMenuItem()
             let view = NSHostingView(rootView: MeterStrip())
-            view.frame = NSRect(x: 0, y: 0, width: 330, height: 104)
+            view.frame = NSRect(x: 0, y: 0, width: 330, height: CaptureLevels.shared.receiver == nil ? 104 : 148)
             meters.view = view
             menu.addItem(meters)
         }

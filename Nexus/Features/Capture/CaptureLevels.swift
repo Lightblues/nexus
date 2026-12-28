@@ -43,6 +43,7 @@ struct TrackLevel {
 final class CaptureLevels: ObservableObject {
     static let shared = CaptureLevels()
     @Published var start: Date?
+    @Published var receiver: WeTypeInput?
     @Published var title = ""
     @Published var levels: [String: TrackLevel] = [:]
     @Published var change = 0
@@ -62,6 +63,11 @@ struct MeterStrip: View {
                         Spacer()
                         Text(start, style: .timer).monospacedDigit()
                         Button("Stop") { live.stop?() }
+                    }
+                    if let receiver = live.receiver {
+                        Text(receiver.rawValue)
+                            .font(.caption).foregroundColor(receiver == .active ? .green : .orange)
+                            .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     }
                     ForEach(["mic", "remote"], id: \.self) { key in
                         let level = live.levels[key] ?? TrackLevel()

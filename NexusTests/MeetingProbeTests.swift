@@ -17,6 +17,14 @@ final class MeetingProbeTests: XCTestCase {
         XCTAssertEqual(stereo[9600], 0)
     }
 
+    func testWeTypeInput() {
+        XCTAssertEqual(WeTypeInput.classify(nil, target: 5), .unknown)
+        XCTAssertEqual(WeTypeInput.classify([5], target: nil), .unknown)
+        XCTAssertEqual(WeTypeInput.classify([], target: 5), .inactive)
+        XCTAssertEqual(WeTypeInput.classify([2], target: 5), .wrong)
+        XCTAssertEqual(WeTypeInput.classify([2, 5], target: 5), .active)
+    }
+
     func testLiveMix() {
         let bus = MixBus()
         bus.write([1, -1, 0.5], microphone: true)

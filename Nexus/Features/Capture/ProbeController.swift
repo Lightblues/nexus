@@ -136,7 +136,7 @@ final class ProbeController {
 
         \(device.localizedName) records even if muted in the call. Use headphones. Right-click Nexus to stop. Files stay on this Mac.
 
-        BlackHole lets other apps hear both tracks. Keep the call on a physical mic. In WeType select BlackHole and start its recorder separately.
+        BlackHole lets other apps hear both tracks. Keep the call on a physical mic. In WeType select BlackHole, close the device menu and start a new recording. Right-click Nexus to check WeType input.
         """
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Test 60s")
@@ -170,6 +170,7 @@ final class ProbeController {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
         guard device.isConnected else { throw ProbeFailure.mic }
+        CaptureLevels.shared.receiver = mix.state == .on ? .unknown : nil
         CaptureLevels.shared.title = title + (mix.state == .on ? " · BlackHole 2ch" : "")
         let probe = try MeetingProbe(folder: folder, bundle: source.bundle, segmentLength: timed ? 90 : 30, forward: mix.state == .on) { [weak self] in self?.stop() }
         let stream = SCStream(filter: filter, configuration: config, delegate: probe)
@@ -207,7 +208,13 @@ final class ProbeController {
             let start = clock.now
             while !Task.isCancelled {
                 let seconds = start.duration(to: clock.now).components.seconds
-                self?.button?.toolTip = "\(title) · \(seconds)s · Right-click to stop"
+                let live = CaptureLevels.shared
+                if live.receiver != nil && live.receiver != .failed {
+                    let receiver = WeTypeInput.current()
+                    if live.receiver != receiver { live.receiver = receiver }
+                }
+                let route = live.receiver.map { " · " + $0.rawValue } ?? ""
+                self?.button?.toolTip = "\(title) · \(seconds)s\(route) · Right-click to stop"
                 if (timed && seconds >= 60) || !device.isConnected || NSRunningApplication(processIdentifier: source.pid)?.bundleIdentifier != source.bundle {
                     self?.stop()
                     return
@@ -221,6 +228,7 @@ final class ProbeController {
     private func stop() {
         if state == .preparing { stopRequested = true; return }
         guard state == .recording, let action = stopAction else { return }
+        CaptureLevels.shared.receiver = nil
         CaptureLevels.shared.start = nil
         CaptureLevels.shared.stop = nil
         state = .stopping
