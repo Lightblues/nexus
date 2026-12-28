@@ -25,6 +25,8 @@ final class LocalTranscription: ObservableObject {
     func submit(_ folder: URL) {
         guard available, let script, pending.insert(folder.path).inserted else { return }
         failed.remove(folder.path)
+        let marker = folder.appendingPathComponent("asr.pending")
+        try? Data().write(to: marker, options: .atomic)
         let executable = python
         let args = ["-I", script.path, folder.path, runtime.path, ffmpeg]
         queue.async { [weak self] in
@@ -41,6 +43,7 @@ final class LocalTranscription: ObservableObject {
                 success = job.terminationStatus == 0
             } catch { success = false }
             DispatchQueue.main.async { [weak self] in
+                if success { try? FileManager.default.removeItem(at: marker) }
                 self?.pending.remove(folder.path)
                 CaptureLevels.shared.change += 1
                 if !success { self?.failed.insert(folder.path) }

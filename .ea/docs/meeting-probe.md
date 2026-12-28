@@ -15,7 +15,7 @@ AppDelegate owns ProbeController. Only the local menu starts recording. No Comma
 
 Under ~/Library/Application Support/site.easonsi.nexus/Recordings/Meeting-<UUID>/ the session directory is owner-only. The manual mode rolls each track at the first buffer after 30 seconds. The short test normally produces one file per track. Completed parts are renamed from .partial, and manifest.json is atomically rewritten. Use the manifest timestamps for ordering. AVMutableComposition assembles review.m4a at half gain per track, preserving initial offsets. report.txt includes per-part diagnostics. Keep originals if export fails. Delete the whole folder in Finder to remove the session.
 
-Capture requests stop on source exit, disconnected mic, lock, sleep, session switch, quit, stream or writer error, sustained missing buffers or low space. Long recordings need extra space for the final mix. After a crash finalized segments remain playable. A manifest still marked recording can indicate interruption. Automatic recovery and mix retry are pending. Recordings and transcripts stay outside sync.
+Capture requests stop on source exit, disconnected mic, lock, sleep, session switch, quit, stream or writer error, sustained missing buffers or low space. Long recordings need extra space for the final mix. After a crash finalized segments remain playable. A manifest still marked recording can indicate interruption. See the manual recovery path below. Recordings and transcripts stay outside sync.
 
 Synthetic tests cover source identity, mono and stereo conversion, rollover and delayed-track mixing. The initial Tencent field report showed two continuous timelines around 62 seconds with a roughly 210 ms start offset. This only verifies delivery of buffers. See the [remaining acceptance checks](../log/2026-12-25-recorder.md).
 
@@ -31,7 +31,7 @@ Run scripts/test_nexus_transcribe.py with the configured Python interpreter. For
 
 ## Library and live levels (nexus-026)
 
-Choose Recordings from the status menu or sidebar. The library lists finished and partial v1 sessions by start time, including local imports. Legacy probe folders lack a manifest. Search matches titles. Rename changes title.txt only. Moving a session to Trash requires confirmation and moves its local transcript and audio together. Keep copies of any manual edits before retranscribing.
+Choose Recordings from the status menu or sidebar. The library lists finished and partial v1 sessions by start time, including local imports. Legacy probe folders lack a manifest. Search matches titles and local transcript segments. Rename changes title.txt only. Moving a session to Trash requires confirmation and moves its local transcript and audio together. Keep copies of any manual edits before retranscribing.
 
 Play review.m4a, scrub the slider or select a transcript line to seek to its approximate start. Follow scrolls to the active segment. Markdown opens the generated file. Transcription requires the configured local runtime. The queue is shared with capture.
 
@@ -64,3 +64,11 @@ On normal stop Nexus checks the recording row and stop control, refuses an obser
 The WeType settings panel may expose an extra accessibility group and keep its input preview active after selection. Nexus closes and reopens settings to verify a changed microphone. A detected switch to a different input or a failed virtual output triggers an attempt to end the owned WeType session while local recording continues. Polling is not instantaneous. A short interval of ambient audio can still be recorded, and a missing or changed UI may require manual intervention.
 
 On-device tests observed WeType switching from BlackHole to the built-in microphone about five seconds after starting with silent input. The cause is unconfirmed. Start/stop automation remains experimental. Always verify the final recorder state. A local stop does not prove a remote stop.
+
+## Local review (nexus-032)
+
+Search scans local transcript JSON in a background task after typing pauses. A title match opens the full session. A text-only match filters the transcript. No persistent full-text index. Scrub, select a passage or change playback speed (0.75–2×). A timestamp refers to the mixed audio, and a source identifies an audio track, not an individual participant.
+
+Overview samples up to five verbatim excerpts. Split the ordered segments into equal-count groups and pick one per group using length and Chinese or English decision and follow-up cues. This is a deterministic navigation aid. It does not reason about speakers, owners, agreement or deadlines. Transcript shows ASR output. Highlights stores chosen snapshots in chronological order. Retranscription does not rewrite them. Use Edit notes & link to save notes or an existing HTTPS WeType recorder share URL. Review data lives in the session's review.json with owner-only file permissions, without separate encryption. Links are not fetched on save. Open them deliberately. Copy writes the chosen excerpt or visible list to the system clipboard as Markdown with meeting title, date, track and timestamp. Notes and the reference field are excluded. Clipboard managers and Universal Clipboard may retain copied text.
+
+A recording manifest predating app launch with sealed, locally present regular audio segments can appear as Interrupted. Recover saved audio rebuilds playback and marks the result partial. It preserves source files and retains any previous playback file. It cannot recover unfinished buffers, missing parts or an unsealed final segment. A pending ASR marker survives interruption or failure for a manual retry. It is removed on success. No background resubmission or automatic external processing occurs.

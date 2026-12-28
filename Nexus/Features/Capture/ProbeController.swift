@@ -183,7 +183,8 @@ final class ProbeController {
             var reason = "Stopped"
             do { try await stream.stopCapture() }
             catch { reason = error.localizedDescription }
-            async let localReport = probe.finish(reason: reason)
+            let finalReason = reason
+            async let localReport = probe.finish(reason: finalReason)
             let note = await recorder?.finish() ?? ""
             let report = await localReport + (note.isEmpty ? "" : "\nWeType: " + note)
             if autoTranscribe { self?.transcription.submit(folder) }

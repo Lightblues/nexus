@@ -53,7 +53,7 @@ struct CaptureManifest: Codable, Sendable {
     }
 
     // Use the actual first PTS of each part, including the initial mic delay.
-    private func mix(in folder: URL) async throws {
+    func mix(in folder: URL, to target: URL? = nil) async throws {
         guard let origin = parts.map(\.start).min() else { throw ProbeFailure.write }
         let composition = AVMutableComposition()
         var levels: [AVAudioMixInputParameters] = []
@@ -81,7 +81,7 @@ struct CaptureManifest: Codable, Sendable {
         let audioMix = AVMutableAudioMix()
         audioMix.inputParameters = levels
         export.audioMix = audioMix
-        let output = folder.appendingPathComponent("review.m4a")
+        let output = target ?? folder.appendingPathComponent("review.m4a")
         export.outputURL = output
         export.outputFileType = .m4a
         await export.export()

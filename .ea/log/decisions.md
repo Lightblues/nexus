@@ -390,3 +390,9 @@ The two-commit split gives git's rename detector a clean signal: commit 2 shows 
 ## See also
 
 [`pitfalls.md`](../docs/pitfalls.md) — postmortem of traps the *implementations* of these decisions hit. Each pitfall entry is keyed to the decision (or omission) that caused it; if you adopt one of these SADRs in a new project, read the corresponding pitfall first.
+
+## SADR-022. Mac context and brief actions first
+
+Date: 2026-12-28. Status: accepted product direction.
+
+The user prioritizes Mac-native signals missing from application-specific histories. Give meeting review precedence over remote control and agent infrastructure. Keep review local and handoff explicit. Defer desktop assistant UX, clipboard, selection and OCR until a separate review. See [product boundaries](../docs/mac-context.md).

@@ -130,6 +130,30 @@ final class MeetingProbeTests: XCTestCase {
         XCTAssertGreaterThan(try AVAudioFile(forReading: item.playback).length, 0)
     }
 
+    func testRebuildInterruptedCapture() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("mic-00000.m4a")
+        let writer = ProbeTrack(file)
+        for pcm in try samples(channels: 1) { try writer.append(pcm) }
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            writer.finish { _ in done.resume() }
+        }
+        let before = try Data(contentsOf: file)
+        var info = CaptureManifest(bundle: "test")
+        info.parts = [.init(role: "mic", name: file.lastPathComponent, start: 1, end: 1.3, jumps: 0, stats: "")]
+        try info.save(in: folder)
+        let item = Recording(id: folder, title: "Test", started: info.started, duration: 0.3, partial: false, interrupted: true)
+        try await item.recover(before: .distantFuture)
+        XCTAssertGreaterThan(try AVAudioFile(forReading: item.playback).length, 0)
+        XCTAssertEqual(try Data(contentsOf: file), before)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let restored = try decoder.decode(CaptureManifest.self, from: Data(contentsOf: folder.appendingPathComponent("manifest.json")))
+        XCTAssertEqual(restored.state, "partial")
+    }
+
     func testTranscriptSelection() {
         let transcript = Recording.Transcript(tracks: [:], segments: [
             .init(role: "import", start: 2, end: 4, text: "A"),

@@ -1,14 +1,15 @@
 import AVFoundation
+import AppKit
 
 struct Recording: Identifiable {
-    struct Line: Decodable {
+    struct Line: Decodable, Sendable {
         let role: String
         let start: Double
         let end: Double
         let text: String
         var source: String { role == "mic" ? "Mic" : (role == "import" ? "File" : "App") }
     }
-    struct Transcript: Decodable {
+    struct Transcript: Decodable, Sendable {
         let tracks: [String: String]
         let segments: [Line]
 
@@ -22,6 +23,45 @@ struct Recording: Identifiable {
     let started: Date
     let duration: Double
     let partial: Bool
+    let interrupted: Bool
+    static let launch = NSRunningApplication.current.launchDate ?? Date.distantPast
+    var needsRetry: Bool {
+        FileManager.default.fileExists(atPath: id.appendingPathComponent("asr.pending").path)
+    }
+
+    static func recoverable(_ info: CaptureManifest, folder: URL, before launch: Date) -> Bool {
+        guard info.state == "recording", info.started < launch, !info.parts.isEmpty,
+              let modified = try? folder.appendingPathComponent("manifest.json")
+                .resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+              modified < launch else { return false }
+        return info.parts.allSatisfy { part in
+            guard ["mic", "remote"].contains(part.role), part.start.isFinite, part.end > part.start,
+                  part.name.range(of: "^" + part.role + "-[0-9]+[.]m4a$", options: .regularExpression) != nil,
+                  let values = try? folder.appendingPathComponent(part.name)
+                    .resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]) else { return false }
+            return values.isRegularFile == true && values.isSymbolicLink == false
+        }
+    }
+
+    func recover(before launch: Date = Self.launch) async throws {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let url = id.appendingPathComponent("manifest.json")
+        var info = try decoder.decode(CaptureManifest.self, from: Data(contentsOf: url))
+        guard Self.recoverable(info, folder: id, before: launch) else { throw ProbeFailure.write }
+        info.state = "partial"
+        info.reason = "Recovered sealed segments after interruption"
+        let temp = id.appendingPathComponent("recovery-" + UUID().uuidString + ".m4a")
+        defer { try? FileManager.default.removeItem(at: temp) }
+        try await info.mix(in: id, to: temp)
+        if FileManager.default.fileExists(atPath: playback.path) {
+            let backup = id.appendingPathComponent("previous-" + UUID().uuidString + ".m4a")
+            try FileManager.default.moveItem(at: playback, to: backup)
+        }
+        try FileManager.default.moveItem(at: temp, to: playback)
+        info.review = "review.m4a"
+        try info.save(in: id)
+    }
     var playback: URL { id.appendingPathComponent("review.m4a") }
     var markdown: URL { id.appendingPathComponent("transcript.md") }
 
@@ -43,13 +83,13 @@ struct Recording: Identifiable {
                   (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == false,
                   let data = try? Data(contentsOf: url.appendingPathComponent("manifest.json")),
                   let info = try? decoder.decode(CaptureManifest.self, from: data),
-                  ["finished", "partial"].contains(info.state) else { return nil }
+                  ["finished", "partial"].contains(info.state) || recoverable(info, folder: url, before: launch) else { return nil }
             let title = try? String(contentsOf: url.appendingPathComponent("title.txt"), encoding: .utf8)
             let names = ["com.tencent.wwmapp": "WeCom Meetings", "com.tencent.meeting": "Tencent Meeting",
                          "com.tencent.xinWeChat": "WeChat", "com.electron.lark": "Feishu"]
             let duration = (info.parts.map(\.end).max() ?? 0) - (info.parts.map(\.start).min() ?? 0)
             return Recording(id: url.resolvingSymlinksInPath(), title: title ?? names[info.bundle] ?? info.bundle, started: info.started,
-                             duration: max(0, duration), partial: info.state == "partial")
+                             duration: max(0, duration), partial: info.state == "partial", interrupted: info.state == "recording")
         }.sorted { $0.started > $1.started }
     }
 

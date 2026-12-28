@@ -4,6 +4,8 @@ These pages describe what the code does now. Nexus is the Mac side of the ea sys
 
 | File | Contents | Update when |
 |---|---|---|
+| [mac-context.md](mac-context.md) | Mac context boundaries, meeting interaction target | Product direction changes |
+| [meeting-probe.md](meeting-probe.md) | Local recording, transcription and review | Meeting behavior changes |
 | [architecture.md](architecture.md) | The three parts, app target layout, lifecycle, data layout, distribution | A part, target, data path, or the build and release flow changes |
 | [pomodoro.md](pomodoro.md) | Pomodoro state machine, popover, stats | The timer's states, the popover, or the stats change |
 | [tracker.md](tracker.md) | How time is recorded: polling, idle and lock rules, enrichment | The tracker's pipeline, rules, or enriched fields change |

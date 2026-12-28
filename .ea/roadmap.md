@@ -1,6 +1,14 @@
 # Roadmap
 
-nexus is the Mac-side assistant of the ea system: it senses what the user does on the Mac, acts on the Mac for him, and is the way outside agents (baton's steward, intake, Paseo agents) reach the Mac, as iris is for the browser. Proposal and reasoning: [log/2026-10-30-positioning.md](log/2026-10-30-positioning.md) (accepted 2026-10-30, except the relay, round 5, which is deferred). What the code does now: [docs/README.md](docs/README.md). Stages are rounds, numbered as in the proposal and taken in order; each is released as a patch (v1.3.2, v1.3.3, …) while nexus is moving fast.
+Nexus is the native Mac entry point for attention context and small everyday actions. [Product boundaries and interaction target](docs/mac-context.md) · [Current implementation](docs/README.md). The following priorities supersede the historical round ordering.
+
+## Now — meetings first
+
+- [x] nexus-032: local review, timed excerpts, notes, highlights, transcript search, explicit copy, private WeType reference and initial interruption recovery.
+- [ ] Reliability: resume or retry jobs safely after crashes, diagnose missing components and install the ASR runtime on another Mac. Validate long multi-party audio and interrupted segments.
+- [ ] Review UX: transcript corrections with raw source preserved, in-call markers and better search navigation.
+- [ ] Summary: validate cited decisions and actions against the recordings. Compare with WeType using the same input and a human review. Do not depend on live WeType control.
+- [ ] Evaluate explicit selection, paste and screenshot entry points after meeting review. Defer assistant form factor and agent runtime.
 
 ## Done
 
@@ -10,7 +18,7 @@ nexus is the Mac-side assistant of the ea system: it senses what the user does o
 - 2026-10-31: the data becomes visible (SADR-020, [log](log/2026-10-31-data.md)): tracker fixes (no lock-screen or sleep time, editor projects from the folder), settings in `nexus.db` (`config.json` imported once), server day summaries with categories, the read API, the `nexus` CLI (`cli/`, `.ea/docs/cli.md`) and skill as a reader of the server, not of the app (round 2 item), the web app at `/app` (round 3), intake keeping day summaries instead of raw tracker rows (round 4 item).
 - Round 3: web, landing page and app (2026-10-31): `/` landing page, `/login` with a key and a read-only session cookie, `/app` Today / day / rows / History / Devices, installable (manifest, service worker); server aggregates are the day summaries (`.ea/docs/web.md`, `.ea/docs/sync.md` → Day summaries, Read API).
 
-## Round 2: agent-native review and agent surface (now)
+## Round 2: operations and diagnostics (backlog)
 
 Done when: the review is written up as a log entry and a decision, the palette and `nexus://` run the same operations from one `CommandRegistry`, and `nexus doctor` and the web app's Devices page show each Mac's version, sync state, last error, and permissions.
 
@@ -19,7 +27,7 @@ Done when: the review is written up as a log entry and a decision, the palette a
 - [x] `nexus` CLI and skill (2026-10-31, SADR-020): today, days, records, devices, categories, `config get/set`, doctor; npm publishing was the user's step (`@lightblues/nexus` 0.1.0, published by hand on 2026-10-31). Ops on a Mac (`run <op>`) wait for the relay (round 5).
 - [ ] Self-diagnosis: each Mac reports version, sync state, last error, and permissions to the server, shown by `nexus doctor` and the Devices page (today they show only the last push and activity).
 
-## Round 4: data flow into the system (next)
+## Round 4: data flow into the system (backlog)
 
 Done when: baton's daily summary reads nexus day summaries, and a pomodoro session started on a forge issue or a baton thread carries that id out through the export.
 
@@ -33,15 +41,15 @@ Deferred by the user; needs open question 1 settled first.
 
 - [ ] The app holds a WebSocket to the nexus server (iris's relay pattern: device tokens, `read` / `control` levels, liveness, `/devices`). `read`: context now, today's time, calendar today. `control`: notify, pomodoro start / stop, add a reminder, run a Shortcut, screenshot. sonar gets a `mac_*` connector. Ops from round 2 are the methods.
 
-## Desktop agent track — proposed, recorder first
+## Meeting implementation and deferred experiments
 
 [Research and architecture](log/2026-12-25-desktop-agent.md) · [P0 technical plan and acceptance gates](log/2026-12-25-recorder.md)
 
-This local track can be evaluated independently of the numbered rounds. It leaves round 5 deferred and the existing release order unchanged. P0 is the next design to validate. Later stages are options pending results.
+The first section sets current priority. The original stage identifiers below track remaining validation.
 
 - [x] Optional live mic + app mix to BlackHole 2ch for a separately started recorder (nexus-027). Verify a real two-party call before relying on it.
 - [x] nexus-028: monitor the actual WeType input during forwarding. nexus-029 adds opt-in WeType control via Accessibility. Validate across WeType updates.
-- [ ] P0a: [local test tool](docs/meeting-probe.md) shipped in nexus-022. The initial Tencent and WeCom application tracks decoded to silence. Retest with a known audible remote marker before judging isolation. Repeat for Feishu and WeChat.
+- [ ] P0a: [local test tool](docs/meeting-probe.md) shipped in nexus-022. A later live WeCom call confirmed audible remote speech. Retest with a known audible remote marker before judging isolation. Repeat for Feishu and WeChat.
 - [ ] P0b: nexus-023 adds local app selection, manual stop, segmented recording and a review mix. Remaining: crash recovery and retry, palette controls with origin checks and long-call validation.
 - [x] nexus-026: live dual meters, searchable local recording library, rename and Trash, playback with transcript seeking, and local audio/video import for ASR.
 - [x] P1a: compared local ASR on bilingual fixtures. [nexus-024](docs/meeting-probe.md#local-transcripts-nexus-024) adds local Silero VAD and Qwen3-ASR 1.7B, automatic timed Markdown and JSON on the configured Mac.
