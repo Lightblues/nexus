@@ -16,8 +16,8 @@ enum WindowCommands {
         ))
         if #available(macOS 15, *) {
             registry.register(Command(
-                id: "recordings.start", title: "Record Meeting…", group: "Recordings",
-                keywords: ["录音", "会议", "capture"],
+                id: "recordings.start", title: "Record audio…", group: "Recordings",
+                keywords: ["录音", "会议", "capture", "meeting", "voice", "语音"],
                 when: { ProbeController.shared.idle },
                 run: {
                     let probe = ProbeController.shared

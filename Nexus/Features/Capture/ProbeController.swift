@@ -1,3 +1,4 @@
+import SwiftUI
 import AppKit
 import AVFoundation
 import ScreenCaptureKit
@@ -37,11 +38,6 @@ final class ProbeController: ObservableObject {
     private var originalTip: String?
     private var original: NSImage?
 
-    private var choiceButtons: [NSButton] = []
-    @objc private func picked(_ picker: NSPopUpButton) {
-        choiceButtons.forEach { $0.isEnabled = picker.indexOfSelectedItem > 0 }
-    }
-
     private var stopRequested = false
     private var quitting = false
 
@@ -67,7 +63,7 @@ final class ProbeController: ObservableObject {
 
     var label: String {
         switch state {
-        case .idle: return "Record Meeting…"
+        case .idle: return "Record…"
         case .preparing: return "Preparing Recording…"
         case .recording: return "Stop Recording"
         case .stopping: return "Saving Recording…"
@@ -123,7 +119,11 @@ final class ProbeController: ObservableObject {
     @available(macOS 15, *)
     private func prepare() async throws {
         guard !stopRequested else { reset(); return }
-        guard let device = AVCaptureDevice.default(for: .audio) else { throw ProbeFailure.mic }
+        let preferred = AVCaptureDevice.default(for: .audio)?.uniqueID
+        let devices = AVCaptureDevice.DiscoverySession(deviceTypes: [.microphone, .external], mediaType: .audio, position: .unspecified).devices.filter { $0.isConnected && $0.uniqueID != LiveMix.uid }
+            .sorted { $0.uniqueID == preferred && $1.uniqueID != preferred }
+        guard !devices.isEmpty else { throw ProbeFailure.mic }
+        let recent = UserDefaults.standard.stringArray(forKey: CaptureChoice.key) ?? []
         let apps = NSWorkspace.shared.runningApplications.compactMap { app -> (MeetingSource, String)? in
             guard app.activationPolicy == .regular, let id = app.bundleIdentifier,
                   id != Bundle.main.bundleIdentifier, let name = app.localizedName else { return nil }
@@ -131,82 +131,72 @@ final class ProbeController: ObservableObject {
             let title = id == "com.tencent.wwmapp" ? "企业微信会议 · WeCom Meetings" : name
             return (source, "\(title)  (\(app.processIdentifier))")
         }.sorted {
+            let a = recent.firstIndex(of: $0.0.bundle) ?? Int.max
+            let b = recent.firstIndex(of: $1.0.bundle) ?? Int.max
+            if a != b { return a < b }
             if $0.0.preferred != $1.0.preferred { return $0.0.preferred }
             return $0.1.localizedStandardCompare($1.1) == .orderedAscending
         }
-        guard !apps.isEmpty else { throw ProbeFailure.target }
-        let picker = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 320, height: 28))
-        picker.addItems(withTitles: ["Select a running app…"] + apps.map { $0.1 })
-        picker.target = self
-        picker.action = #selector(picked(_:))
-        let alert = NSAlert()
-        let automatic = NSButton(checkboxWithTitle: "Transcribe locally after recording", target: nil, action: nil)
-        automatic.isEnabled = transcription.available
-        automatic.state = automatic.isEnabled ? .on : .off
-        if !automatic.isEnabled { automatic.title = "Local transcription unavailable" }
-        let mix = NSButton(checkboxWithTitle: "Send mic + app to BlackHole 2ch", target: nil, action: nil)
-        mix.state = .off
-        mix.isEnabled = LiveMix.device != nil && device.uniqueID != LiveMix.uid
-        if !mix.isEnabled { mix.title = "Needs BlackHole 2ch (48 kHz) + separate mic" }
-        let manage = NSButton(checkboxWithTitle: "WeType auto start/stop (experimental)", target: nil, action: nil)
-        manage.state = .off
-        manage.isEnabled = mix.isEnabled && Permissions.isAccessibilityTrusted
-        if !Permissions.isAccessibilityTrusted { manage.title = "WeType automation needs Accessibility" }
-        let controls = NSStackView(views: [picker, automatic, mix, manage])
-        controls.orientation = .vertical
-        controls.alignment = .leading
-        controls.spacing = 8
-        picker.widthAnchor.constraint(equalToConstant: 320).isActive = true
-        controls.setFrameSize(controls.fittingSize)
-        alert.accessoryView = controls
-        alert.messageText = "Record meeting audio"
-        alert.informativeText = """
-        Choose the app playing the call. All audio from that app may be recorded. Get everyone's consent first.
-
-        \(device.localizedName) records even if muted in the call. Use headphones. Right-click Nexus to stop. Local files stay on this Mac.
-
-        BlackHole lets other apps hear both tracks. Keep the call on a physical mic. Auto mode includes forwarding and sends audio to WeType for processing. Open its idle 录音笔 window first. WeType may switch to a physical microphone after silence. Verify it stops. Nexus switches the WeType mic and restores it on stop. Check live text before relying on it.
-        """
-        alert.addButton(withTitle: "Cancel")
-        alert.addButton(withTitle: "Test 60s")
-        alert.addButton(withTitle: "Record")
-        choiceButtons = Array(alert.buttons.dropFirst())
-        picked(picker)
-        let answer = alert.runModal()
-        choiceButtons.removeAll()
-        guard answer == .alertSecondButtonReturn || answer == .alertThirdButtonReturn else { reset(); return }
-        guard picker.indexOfSelectedItem > 0 else { throw ProbeFailure.target }
-        let (source, title) = apps[picker.indexOfSelectedItem - 1]
-        let autoTranscribe = automatic.state == .on
-        let recorder = manage.state == .on ? WeTypeRecorder() : nil
-        let forward = recorder != nil || mix.state == .on
-        let timed = answer == .alertSecondButtonReturn
+        let choice = CaptureChoice()
+        let panel = NSPanel(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: false)
+        panel.title = ProcessInfo.processInfo.processName
+        panel.contentView = NSHostingView(rootView: RecordingSetup(choice: choice, devices: devices, apps: apps, recent: recent) {
+            NSApp.stopModal(withCode: $0 ? .OK : .cancel)
+        })
+        panel.setContentSize(NSSize(width: 470, height: 460))
+        panel.center()
+        NSApp.activate(ignoringOtherApps: true)
+        let answer = NSApp.runModal(for: panel)
+        panel.orderOut(nil)
+        guard answer == .OK else { reset(); return }
+        let device = devices[choice.mic]
+        let source: MeetingSource? = choice.voice ? nil : apps[choice.app].0
+        let title = choice.voice ? "Voice note" : apps[choice.app].1
+        let autoTranscribe = choice.transcribe
+        let recorder = !choice.voice && choice.manage ? WeTypeRecorder() : nil
+        let forward = !choice.voice && (recorder != nil || choice.forward)
+        let timed = choice.timed
         guard !stopRequested else { reset(); return }
         guard await AVCaptureDevice.requestAccess(for: .audio) else { throw ProbeFailure.micDenied }
         guard !stopRequested else { reset(); return }
-        let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
-        guard !stopRequested else { reset(); return }
-        let target = try source.target(content.applications) { MeetingSource(bundle: $0.bundleIdentifier, pid: $0.processID) }
-        guard let display = content.displays.first else { throw ProbeFailure.target }
-        let filter = SCContentFilter(display: display, including: [target], exceptingWindows: [])
-        let config = SCStreamConfiguration()
-        config.capturesAudio = true
-        config.captureMicrophone = true
-        config.microphoneCaptureDeviceID = device.uniqueID
-        config.sampleRate = 48000
-        config.channelCount = 2
+        var filter: SCContentFilter?
+        if let source {
+            let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
+            guard !stopRequested else { reset(); return }
+            let target = try source.target(content.applications) { MeetingSource(bundle: $0.bundleIdentifier, pid: $0.processID) }
+            guard let display = content.displays.first else { throw ProbeFailure.target }
+            filter = SCContentFilter(display: display, including: [target], exceptingWindows: [])
+        }
         let folder = Recording.root.appendingPathComponent("Meeting-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
         guard device.isConnected else { throw ProbeFailure.mic }
         CaptureLevels.shared.receiver = forward ? .unknown : nil
         CaptureLevels.shared.title = title + (forward ? " · BlackHole 2ch" : "")
-        let probe = try MeetingProbe(folder: folder, bundle: source.bundle, segmentLength: timed ? 90 : 30, forward: forward) { [weak self] in self?.stop() }
-        let stream = SCStream(filter: filter, configuration: config, delegate: probe)
-        try probe.attach(to: stream)
+        let probe = try MeetingProbe(folder: folder, bundle: source?.bundle ?? "Voice", segmentLength: timed ? 90 : 30, forward: forward) { [weak self] in self?.stop() }
+        let end: () async throws -> Void
+        if let filter, let source {
+            let config = SCStreamConfiguration()
+            config.capturesAudio = true
+            config.captureMicrophone = true
+            config.microphoneCaptureDeviceID = device.uniqueID
+            config.sampleRate = 48000
+            config.channelCount = 2
+            let stream = SCStream(filter: filter, configuration: config, delegate: probe)
+            try probe.attach(to: stream)
+            try await stream.startCapture()
+            UserDefaults.standard.set(CaptureChoice.remember(source.bundle, in: recent), forKey: CaptureChoice.key)
+            end = { try await stream.stopCapture() }
+        } else {
+            let session = try probe.microphoneSession(device)
+            await Task.detached { session.startRunning() }.value
+            guard session.isRunning else { throw ProbeFailure.mic }
+            end = { await Task.detached { session.stopRunning() }.value }
+        }
+        CaptureLevels.shared.micOnly = choice.voice
         stopAction = { [weak self] in
             var reason = "Stopped"
-            do { try await stream.stopCapture() }
+            do { try await end() }
             catch { reason = error.localizedDescription }
             let finalReason = reason
             async let localReport = probe.finish(reason: finalReason)
@@ -229,7 +219,6 @@ final class ProbeController: ObservableObject {
         original = button?.image
         button?.image = NSImage(systemSymbolName: "record.circle.fill", accessibilityDescription: "Recording")
         button?.contentTintColor = .systemRed
-        try await stream.startCapture()
         CaptureLevels.shared.levels = [:]
         CaptureLevels.shared.stop = { [weak self] in self?.stop() }
         CaptureLevels.shared.start = Date()
@@ -255,7 +244,7 @@ final class ProbeController: ObservableObject {
                 if let input = live.receiver { recorder?.observe(input) }
                 let route = live.receiver.map { " · " + $0.rawValue } ?? ""
                 self?.button?.toolTip = "\(title) · \(seconds)s\(route) · Right-click to stop"
-                if (timed && seconds >= 60) || !device.isConnected || NSRunningApplication(processIdentifier: source.pid)?.bundleIdentifier != source.bundle {
+                if (timed && seconds >= 60) || !device.isConnected || (source.map { NSRunningApplication(processIdentifier: $0.pid)?.bundleIdentifier != $0.bundle } ?? false) {
                     self?.stop()
                     return
                 }

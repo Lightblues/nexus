@@ -44,6 +44,7 @@ final class CaptureLevels: ObservableObject {
     static let shared = CaptureLevels()
     @Published var start: Date?
     @Published var receiver: WeTypeInput?
+    @Published var micOnly = false
     @Published var title = ""
     @Published var levels: [String: TrackLevel] = [:]
     @Published var change = 0
@@ -69,7 +70,7 @@ struct MeterStrip: View {
                             .font(.caption).foregroundColor(receiver == .active ? .green : .orange)
                             .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     }
-                    ForEach(["mic", "remote"], id: \.self) { key in
+                    ForEach(live.micOnly ? ["mic"] : ["mic", "remote"], id: \.self) { key in
                         let level = live.levels[key] ?? TrackLevel()
                         let label = level.label(at: context.date, since: start)
                         HStack {

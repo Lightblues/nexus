@@ -244,3 +244,40 @@ final class MeetingProbeTests: XCTestCase {
         XCTAssertEqual(Double(file.length) / file.processingFormat.sampleRate, 0.5, accuracy: 0.05)
     }
 }
+
+extension MeetingProbeTests {
+    @MainActor
+    func testRecentCaptureChoices() {
+        XCTAssertEqual(CaptureChoice.remember("b", in: ["a", "b", "c"]), ["b", "a", "c"])
+        XCTAssertEqual(CaptureChoice.remember("f", in: ["a", "b", "c", "d", "e"]), ["f", "a", "b", "c", "d"])
+    }
+
+    @MainActor
+    func testOfflineRecap() async throws {
+        XCTAssertNil(WeTypeRecap.endpoint("https://example.org/wetype/voicerecorder?share_token=x"))
+        XCTAssertEqual(WeTypeRecap.endpoint("https://r.qq.com/wetype/voicerecorder?share_token=x")?.path, "/wetype/api/getVoiceRecorderFrame")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let html = "<html data-recap-state='ok'><body><h1 onclick='alert()'>标题</h1><script>throw 1</script><p>正文</p></body></html>"
+        let file = try await WeTypeRecap.save(html, into: folder)
+        let output = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertFalse(output.contains("script"))
+        XCTAssertFalse(output.contains("onclick"))
+        XCTAssertTrue(output.contains("正文"))
+        let md = file.deletingPathExtension().appendingPathExtension("md")
+        XCTAssertTrue(try String(contentsOf: md, encoding: .utf8).contains("# 标题"))
+    }
+
+    func testSingleMicPlayback() async throws {
+        guard #available(macOS 15, *) else { throw XCTSkip("Requires macOS 15") }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let probe = try MeetingProbe(folder: folder, bundle: "Voice") { XCTFail("Capture aborted") }
+        for sample in try samples(channels: 1) { probe.enqueue(sample, role: "mic") }
+        let report = await probe.finish(reason: "Stopped")
+        XCTAssertTrue(report.contains("finished"), report)
+        let file = try AVAudioFile(forReading: folder.appendingPathComponent("review.m4a"))
+        XCTAssertGreaterThan(file.length, 0)
+    }
+}

@@ -11,6 +11,7 @@ struct RecordingLibrary: View {
     @State private var selection: URL?
     @State private var search = ""
     @State private var importing = false
+    @State private var recaps = false
     @State private var message: String?
     @State private var rename: String = ""
     @State private var editing = false
@@ -43,7 +44,7 @@ struct RecordingLibrary: View {
                 }
                 MeetingSetup()
                 if importing { ProgressView().controlSize(.small) }
-                Button { pick() } label: { Label("Import…", systemImage: "square.and.arrow.down") }
+                Menu("Import…") { Button("Audio or video…") { pick() }; Button("WeType summaries…") { recaps = true } }.fixedSize()
                     .disabled(importing)
             }.padding(12)
             Divider()
@@ -94,11 +95,12 @@ struct RecordingLibrary: View {
                 } else {
                     VStack(spacing: 12) {
                         Image(systemName: "waveform").font(.largeTitle)
-                        Text(items.isEmpty ? "Record a meeting or import audio or video" : "Select a recording")
+                        Text(items.isEmpty ? "Record a voice note or meeting, or import a file" : "Select a recording")
                     }.foregroundColor(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
         }
+        .sheet(isPresented: $recaps) { RecapSheet(parent: Paths.supportDir.appendingPathComponent("Recaps"), link: "") }
         .onAppear { refresh(); probe.refreshAccess() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             probe.refreshAccess()
@@ -231,6 +233,7 @@ private struct RecordingDetail: View {
             if !busy && (asr.failed.contains(item.id.path) || item.needsRetry) { Text("Transcription interrupted or failed. Check the local runtime and retry.").foregroundColor(.orange) }
             reviewPane
         }
+        .sheet(isPresented: $linkedRecaps) { RecapSheet(parent: item.id, link: review.reference) }
         .sheet(isPresented: $editingReview) { editor }
         .alert("Meeting notes", isPresented: Binding(get: { failure != nil }, set: { _ in failure = nil })) {
             Button("OK") {}
@@ -264,6 +267,7 @@ private struct RecordingDetail: View {
     @State private var tab: Section = .overview
     @State private var speed: Float = 1
     @State private var review = MeetingReview()
+    @State private var linkedRecaps = false
     @State private var draft = MeetingReview()
     @State private var editingReview = false
     @State private var readOnly = false
@@ -317,6 +321,7 @@ private struct RecordingDetail: View {
     @ViewBuilder private var overviewHeader: some View {
         HStack {
             Button("Edit notes & link…") { draft = review; editingReview = true }.disabled(readOnly)
+            Button("WeType…") { linkedRecaps = true }
             if let url = MeetingReview.weTypeURL(review.reference) {
                 Link("WeType ↗", destination: url)
             }

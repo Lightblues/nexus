@@ -111,7 +111,7 @@ def transcribe(folder, manifest, engine, ffmpeg):
         raise ValueError("Recording is not finalized")
     origin = min((p["start"] for p in manifest["parts"]), default=0)
     rows, status = [], {}
-    roles = ("import",) if manifest.get("bundle") == "Imported" else ("mic", "remote")
+    roles = ("import",) if manifest.get("bundle") == "Imported" else ("mic",) if manifest.get("bundle") == "Voice" else ("mic", "remote")
     for role in roles:
         parts = [p for p in manifest["parts"] if p["role"] == role]
         status[role] = SILENT if parts else "没有录到此轨"

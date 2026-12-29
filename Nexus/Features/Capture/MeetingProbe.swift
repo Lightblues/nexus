@@ -85,7 +85,7 @@ struct MeetingSource: Equatable {
 
 @available(macOS 15, *)
 // Mutable state lives on queue. Only immutable segment metadata crosses to the mixer.
-final class MeetingProbe: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
+final class MeetingProbe: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
     private let queue = DispatchQueue(label: "site.easonsi.nexus.probe")
     private let folder: URL
     private var tracks: [String: ProbeTrack] = [:]
@@ -201,7 +201,7 @@ final class MeetingProbe: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
     func checkHealth() {
         queue.async {
             guard !self.closed else { return }
-            if ["mic", "remote"].contains(where: { Date().timeIntervalSince(self.recent[$0] ?? .distantPast) > 10 }) {
+            if self.manifest.roles.contains(where: { Date().timeIntervalSince(self.recent[$0] ?? .distantPast) > 10 }) {
                 self.fail(ProbeFailure.missing)
             }
             if let bytes = try? self.folder.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity,
@@ -235,5 +235,24 @@ final class MeetingProbe: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
             }
         }
         return await snapshot.finalize(in: folder)
+    }
+}
+
+@available(macOS 15, *)
+extension MeetingProbe {
+    func microphoneSession(_ device: AVCaptureDevice) throws -> AVCaptureSession {
+        let session = AVCaptureSession()
+        let input = try AVCaptureDeviceInput(device: device)
+        let output = AVCaptureAudioDataOutput()
+        guard session.canAddInput(input) else { throw ProbeFailure.mic }
+        session.addInput(input)
+        guard session.canAddOutput(output) else { throw ProbeFailure.mic }
+        session.addOutput(output)
+        output.setSampleBufferDelegate(self, queue: queue)
+        return session
+    }
+
+    func captureOutput(_ output: AVCaptureOutput, didOutput sample: CMSampleBuffer, from connection: AVCaptureConnection) {
+        receive(sample, role: "mic")
     }
 }

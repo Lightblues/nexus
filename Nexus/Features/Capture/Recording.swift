@@ -85,7 +85,7 @@ struct Recording: Identifiable {
                   let info = try? decoder.decode(CaptureManifest.self, from: data),
                   ["finished", "partial"].contains(info.state) || recoverable(info, folder: url, before: launch) else { return nil }
             let title = try? String(contentsOf: url.appendingPathComponent("title.txt"), encoding: .utf8)
-            let names = ["com.tencent.wwmapp": "WeCom Meetings", "com.tencent.meeting": "Tencent Meeting",
+            let names = ["Voice": "Voice note", "com.tencent.wwmapp": "WeCom Meetings", "com.tencent.meeting": "Tencent Meeting",
                          "com.tencent.xinWeChat": "WeChat", "com.electron.lark": "Feishu"]
             let duration = (info.parts.map(\.end).max() ?? 0) - (info.parts.map(\.start).min() ?? 0)
             return Recording(id: url.resolvingSymlinksInPath(), title: title ?? names[info.bundle] ?? info.bundle, started: info.started,

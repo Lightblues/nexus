@@ -22,8 +22,10 @@ struct CaptureManifest: Codable, Sendable {
         parts.filter { $0.role == role }.sorted { $0.start < $1.start }
     }
 
+    var roles: [String] { bundle == "Voice" ? ["mic"] : ["mic", "remote"] }
+
     var complete: Bool {
-        ["mic", "remote"].allSatisfy { role in
+        roles.allSatisfy { role in
             let track = ordered(role)
             return !track.isEmpty && track.allSatisfy { $0.jumps == 0 } &&
                 zip(track, track.dropFirst()).allSatisfy { abs($0.end - $1.start) <= 0.01 }
