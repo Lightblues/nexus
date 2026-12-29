@@ -10,6 +10,23 @@ enum WindowCommands {
         let g = "Window"
 
         registry.register(Command(
+            id: "window.openRecordings", title: "Open Recordings", group: g,
+            keywords: ["meeting", "录音", "会议", "transcript"],
+            run: { [weak mainWindow] in mainWindow?.show(route: .recordings) }
+        ))
+        if #available(macOS 15, *) {
+            registry.register(Command(
+                id: "recordings.start", title: "Record Meeting…", group: "Recordings",
+                keywords: ["录音", "会议", "capture"],
+                when: { ProbeController.shared.idle },
+                run: {
+                    let probe = ProbeController.shared
+                    if probe.idle { probe.toggle() }
+                }
+            ))
+        }
+
+        registry.register(Command(
             id: "window.openMain",
             title: "Open Main Window",
             group: g,

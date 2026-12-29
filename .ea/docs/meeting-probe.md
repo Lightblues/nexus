@@ -1,6 +1,7 @@
 # Local meeting recording (nexus-022, nexus-023)
 
-On macOS 15+, right-click the Nexus status icon and choose **Record Meeting…**. Pick a running app, then **Test 60s** or **Record** for manual stop. Right-click **Stop Recording** to finish either mode. The icon turns red during capture. Hover for source and elapsed seconds. **Reveal Files** opens the result. No floating recording panel.
+On macOS 15+, choose **Record Meeting…** in the Recordings toolbar, command palette or status icon context menu. Pick a running app, then **Test 60s** or **Record** for manual stop. Right-click **Stop Recording** to finish either mode. The icon turns red during capture. Hover for source and elapsed seconds. **Reveal Files** opens the result. No floating recording panel.
+Use **Open Recordings** in the palette (search 录音 or 会议) to review or stop capture. Denied microphone access and reported screen capture denials show an **Open Settings** shortcut in Recordings. Returning to the app refreshes access. Retry explicitly after granting permission.
 
 ## Source selection and verification
 

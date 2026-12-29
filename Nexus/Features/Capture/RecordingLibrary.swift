@@ -3,6 +3,7 @@ import AVFoundation
 import UniformTypeIdentifiers
 
 struct RecordingLibrary: View {
+    @ObservedObject private var probe = ProbeController.shared
     @ObservedObject private var live = CaptureLevels.shared
     @ObservedObject private var ai = MeetingAI.shared
     @ObservedObject private var asr = LocalTranscription.shared
@@ -25,8 +26,21 @@ struct RecordingLibrary: View {
     var body: some View {
         VStack(spacing: 0) {
             MeterStrip()
+            if #available(macOS 15, *), let pane = probe.blockedPane {
+                HStack {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundColor(.orange)
+                    Text("Allow " + ProbeController.permissionName(pane) + " to record meetings.")
+                    Spacer()
+                    Button("Open Settings…") { ProbeController.openSettings(pane) }
+                }.padding(12).background(Color.orange.opacity(0.1))
+            }
             HStack {
                 TextField("Search titles and transcripts", text: $search).textFieldStyle(.roundedBorder)
+                if #available(macOS 15, *), live.start == nil {
+                    Button { probe.toggle() } label: {
+                        Label(probe.label, systemImage: "record.circle")
+                    }.buttonStyle(.borderedProminent).disabled(!probe.idle)
+                }
                 MeetingSetup()
                 if importing { ProgressView().controlSize(.small) }
                 Button { pick() } label: { Label("Import…", systemImage: "square.and.arrow.down") }
@@ -80,12 +94,15 @@ struct RecordingLibrary: View {
                 } else {
                     VStack(spacing: 12) {
                         Image(systemName: "waveform").font(.largeTitle)
-                        Text(items.isEmpty ? "Import audio or video to get started" : "Select a recording")
+                        Text(items.isEmpty ? "Record a meeting or import audio or video" : "Select a recording")
                     }.foregroundColor(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
         }
-        .onAppear { refresh() }
+        .onAppear { refresh(); probe.refreshAccess() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            probe.refreshAccess()
+        }
         .task(id: SearchKey(query: search, ids: items.map(\.id), revision: live.change)) {
             let term = search
             if term.isEmpty { hits = []; return }

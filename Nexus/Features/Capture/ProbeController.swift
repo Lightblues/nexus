@@ -3,14 +3,37 @@ import AVFoundation
 import ScreenCaptureKit
 
 @MainActor
-final class ProbeController {
+final class ProbeController: ObservableObject {
+    static let shared = ProbeController()
+    @Published private(set) var blockedPane: String?
+
+    func refreshAccess() {
+        let mic = AVCaptureDevice.authorizationStatus(for: .audio)
+        if mic == .denied || mic == .restricted {
+            blockedPane = "Privacy_Microphone"
+        } else if blockedPane == "Privacy_Microphone" ||
+                    (blockedPane == "Privacy_ScreenCapture" && CGPreflightScreenCaptureAccess()) {
+            blockedPane = nil
+        }
+    }
+
+    static func permissionName(_ pane: String) -> String {
+        pane == "Privacy_Microphone" ? "Microphone" : "Screen & System Audio Recording"
+    }
+
+    static func openSettings(_ pane: String) {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?" + pane) {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
     private enum State { case idle, preparing, recording, stopping }
-    private var state = State.idle
+    @Published private var state = State.idle
     let transcription = LocalTranscription.shared
     var idle: Bool { state == .idle }
     private var stopAction: (() async -> Void)?
     private var deadline: Task<Void, Never>?
-    private weak var button: NSStatusBarButton?
+    weak var button: NSStatusBarButton?
     private var originalTip: String?
     private var original: NSImage?
 
@@ -52,10 +75,14 @@ final class ProbeController {
     }
 
     @available(macOS 15, *)
-    func toggle(_ button: NSStatusBarButton?) {
+    func toggle() {
         if state == .recording { stop(); return }
         guard state == .idle else { return }
-        self.button = button
+        refreshAccess()
+        if blockedPane == "Privacy_Microphone" {
+            Self.presentCaptureError(ProbeFailure.micDenied)
+            return
+        }
         stopRequested = false
         state = .preparing
         Task {
@@ -63,6 +90,7 @@ final class ProbeController {
             catch {
                 reset()
                 guard !quitting else { return }
+                blockedPane = Self.permissionPane(for: error)
                 Self.presentCaptureError(error)
             }
         }
@@ -83,16 +111,13 @@ final class ProbeController {
             return
         }
         let alert = NSAlert()
-        let name = pane == "Privacy_Microphone" ? "Microphone" : "Screen & System Audio Recording"
+        let name = permissionName(pane)
         alert.messageText = "Nexus needs access to " + name
-        alert.informativeText = "Enable Nexus in Privacy & Security → " + name +
-            ". Reopen Nexus if macOS asks, then start the recording again. Accessibility is also needed for optional WeType automation."
+        alert.informativeText = "Enable \(ProcessInfo.processInfo.processName) in Privacy & Security → " + name +
+            ". Reopen Nexus if macOS asks, then start the recording again."
         alert.addButton(withTitle: "Open Settings")
         alert.addButton(withTitle: "Cancel")
-        if alert.runModal() == .alertFirstButtonReturn,
-           let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?" + pane) {
-            NSWorkspace.shared.open(url)
-        }
+        if alert.runModal() == .alertFirstButtonReturn { openSettings(pane) }
     }
 
     @available(macOS 15, *)
@@ -215,6 +240,7 @@ final class ProbeController {
                 automationWarning = await recorder.finish()
             }
         }
+        blockedPane = nil
         state = .recording
         if stopRequested { stop(); return }
         deadline = Task { [weak self] in

@@ -10,7 +10,7 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let environment = AppEnvironment()
 
-    private let probe = ProbeController()
+    private let probe = ProbeController.shared
     private var statusItem: NSStatusItem?
     private var popover: NSPopover?
     private var clickOutsideMonitor: Any?
@@ -78,6 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             button.addSubview(overlay)
         }
         statusItem = item
+        probe.button = item.button
     }
 
     /// Called from StatusItemDropView when user drops one or more images on
@@ -137,7 +138,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func toggleProbe() {
         if #available(macOS 15, *) {
-            DispatchQueue.main.async { self.probe.toggle(self.statusItem?.button) }
+            DispatchQueue.main.async { self.probe.toggle() }
         }
     }
 
