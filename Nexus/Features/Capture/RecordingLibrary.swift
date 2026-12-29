@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 struct RecordingLibrary: View {
     @ObservedObject private var live = CaptureLevels.shared
+    @ObservedObject private var ai = MeetingAI.shared
     @ObservedObject private var asr = LocalTranscription.shared
     @State private var items: [Recording] = []
     @State private var selection: URL?
@@ -26,6 +27,7 @@ struct RecordingLibrary: View {
             MeterStrip()
             HStack {
                 TextField("Search titles and transcripts", text: $search).textFieldStyle(.roundedBorder)
+                MeetingSetup()
                 if importing { ProgressView().controlSize(.small) }
                 Button { pick() } label: { Label("Import…", systemImage: "square.and.arrow.down") }
                     .disabled(importing)
@@ -54,7 +56,7 @@ struct RecordingLibrary: View {
                                 .help("Reveal files")
                             Menu {
                                 Button("Rename…") { rename = item.title; editing = true }
-                                Button("Move to Trash…") { trash = true }.disabled(asr.pending.contains(item.id.path) || recovering == item.id)
+                                Button("Move to Trash…") { trash = true }.disabled(asr.pending.contains(item.id.path) || recovering == item.id || ai.folder == item.id)
                             } label: { Image(systemName: "ellipsis.circle") }.fixedSize()
                         }.padding(12)
                         if item.interrupted {
@@ -166,6 +168,7 @@ private struct RecordingDetail: View {
     let query: String
     @Binding var replace: Bool
     @ObservedObject private var live = CaptureLevels.shared
+    @ObservedObject private var ai = MeetingAI.shared
     @ObservedObject private var asr = LocalTranscription.shared
     @State private var player: AVAudioPlayer?
     @State private var position: Double = 0
@@ -200,7 +203,7 @@ private struct RecordingDetail: View {
                 else if asr.available {
                     Button(transcript == nil ? "Transcribe" : "Transcribe again") {
                         if transcript == nil { asr.submit(item.id) } else { replace = true }
-                    }
+                    }.disabled(ai.folder == item.id)
                 } else { Text("ASR unavailable") }
                 Spacer()
                 if transcript != nil {
@@ -248,6 +251,7 @@ private struct RecordingDetail: View {
     @State private var editingReview = false
     @State private var readOnly = false
     @State private var failure: String?
+    @State private var draftAI: MeetingDraft?
     @State private var overview: [MeetingReview.Highlight] = []
 
     private var results: [MeetingReview.Highlight] {
@@ -259,6 +263,7 @@ private struct RecordingDetail: View {
 
     private func loadTranscript() {
         transcript = item.transcript()
+        draftAI = MeetingDraft.load(item.id)
         overview = MeetingReview.excerpts(transcript?.segments ?? [])
         if !query.isEmpty { tab = .transcript }
     }
@@ -301,6 +306,31 @@ private struct RecordingDetail: View {
         }
         if !review.notes.isEmpty { Text(review.notes).textSelection(.enabled).padding(.vertical, 6) }
         if let transcript {
+            Divider()
+            HStack {
+                Text("AI draft").font(.headline)
+                Spacer()
+                if ai.ready {
+                    Button(draftAI == nil ? "Summarize locally" : "Regenerate") { ai.generate(item.id) }
+                        .disabled(ai.busy || busy || transcript.segments.isEmpty)
+                } else { Text("Install via Local AI").foregroundColor(.secondary) }
+            }.padding(.vertical, 6)
+            if let draftAI {
+                Text("Qwen3 · Check claims against the audio").font(.caption).foregroundColor(.secondary)
+                ForEach(draftAI.claims.indices, id: \.self) { i in
+                    let claim = draftAI.claims[i]
+                    if transcript.segments.indices.contains(claim.index) {
+                        let line = transcript.segments[claim.index]
+                        HStack(alignment: .top) {
+                            Button(clock(line.start)) { play(from: line.start) }
+                                .buttonStyle(.link).disabled(player == nil).help(line.text)
+                            Text(claim.kind).font(.caption).foregroundColor(.secondary)
+                            Text(claim.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        }.padding(.vertical, 4)
+                    }
+                }
+            }
+            Divider()
             ForEach(transcript.tracks.keys.sorted(), id: \.self) { role in
                 Text("\(role.capitalized) · \(transcript.tracks[role] ?? "")").font(.caption).foregroundColor(.secondary)
             }

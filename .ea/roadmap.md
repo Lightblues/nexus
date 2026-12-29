@@ -5,6 +5,7 @@ Nexus is the native Mac entry point for attention context and small everyday act
 ## Now — meetings first
 
 - [x] nexus-032: local review, timed excerpts, notes, highlights, transcript search, explicit copy, private WeType reference and initial interruption recovery.
+- [x] nexus-033: opt-in local ASR and summary setup, transcript-bound model drafts with playback citations.
 - [ ] Reliability: resume or retry jobs safely after crashes, diagnose missing components and install the ASR runtime on another Mac. Validate long multi-party audio and interrupted segments.
 - [ ] Review UX: transcript corrections with raw source preserved, in-call markers and better search navigation.
 - [ ] Summary: validate cited decisions and actions against the recordings. Compare with WeType using the same input and a human review. Do not depend on live WeType control.

@@ -8,7 +8,9 @@ final class LocalTranscription: ObservableObject {
     private let support = Paths.supportDir
     // Share only the installed offline model and interpreter, never recordings.
     private var runtime: URL {
-        support.deletingLastPathComponent().appendingPathComponent(Paths.primaryID + "/ASR-eval")
+        let local = MeetingAI.speech
+        if FileManager.default.fileExists(atPath: local.appendingPathComponent("ready").path) { return local }
+        return support.deletingLastPathComponent().appendingPathComponent(Paths.primaryID + "/ASR-eval")
     }
     private var python: URL { runtime.appendingPathComponent(".venv/bin/python") }
     private var script: URL? { Bundle.main.url(forResource: "nexus_transcribe", withExtension: "py") }

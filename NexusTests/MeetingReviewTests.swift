@@ -1,7 +1,30 @@
 import XCTest
+import CryptoKit
 @testable import Nexus
 
 final class MeetingReviewTests: XCTestCase {
+    func testDraftRequiresExactSourceAndValidCitation() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let transcript = folder.appendingPathComponent("transcript.json")
+        let raw = Data(#"{"tracks":{},"segments":[{"role":"mic","start":12,"end":14,"text":"test"}]}"#.utf8)
+        try raw.write(to: transcript)
+        let digest = SHA256.hash(data: raw).map { String(format: "%02x", $0) }.joined()
+        func save(_ index: Int) throws {
+            let data = try JSONSerialization.data(withJSONObject: [
+                "model": "test", "digest": digest, "claims": [["index": index, "kind": "讨论", "text": "test"]]
+            ])
+            try data.write(to: folder.appendingPathComponent("summary.json"))
+        }
+        try save(1)
+        XCTAssertNil(MeetingDraft.load(folder))
+        try save(0)
+        XCTAssertEqual(MeetingDraft.load(folder)?.claims.first?.index, 0)
+        try (raw + Data(" ".utf8)).write(to: transcript)
+        XCTAssertNil(MeetingDraft.load(folder))
+    }
+
     func testSourceAndPersistence() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

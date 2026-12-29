@@ -23,11 +23,11 @@ Synthetic tests cover source identity, mono and stereo conversion, rollover and 
 
 On a configured Mac the recording dialog defaults to **Transcribe locally after recording** for both modes. Clear the checkbox to save only audio. After finalization, capture returns to idle and a serial utility queue launches the bundled nexus_transcribe.py with isolated Python. Right-click the status icon for progress, **Open Last Transcript** or manual transcription of the most recent meeting. Replacing an existing transcript requires confirmation. The queue is in memory. Keep Nexus open until it finishes. Quitting during finalization or with queued work can require a manual retry.
 
-The local prototype uses ~/Library/Application Support/site.easonsi.nexus/ASR-eval/ with .venv/bin/python (3.12, mlx-audio 0.6.13, silero-vad 6.3, onnxruntime 1.32.0), Qwen3-ASR-1.7B-4bit/model.safetensors plus its tokenizer and config, and /opt/homebrew/bin/ffmpeg. The app bundles the script only. Missing runtime paths disable automatic transcription without blocking capture. The model runs offline with a Chinese language hint. No project hints are injected because a short utterance reproduced an entire prompt during evaluation.
+The legacy local prototype uses ~/Library/Application Support/site.easonsi.nexus/ASR-eval/ with .venv/bin/python (3.12, mlx-audio 0.6.13, silero-vad 6.3, onnxruntime 1.32.0), Qwen3-ASR-1.7B-4bit/model.safetensors plus its tokenizer and config, and /opt/homebrew/bin/ffmpeg. The app bundles the script only. Missing runtime paths disable automatic transcription without blocking capture. The model runs offline with a Chinese language hint. No project hints are injected because a short utterance reproduced an entire prompt during evaluation.
 
 Reads finished or partial v1 manifests, orders the two sources independently, trims AAC padding, and processes bounded windows. Zero samples skip inference. Silero VAD selects speech. Short adjacent regions are grouped and Qwen transcribes them. The worker flags excessive or repeated output and writes transcript.json (seconds from earliest part, source and text) and transcript.md atomically per file, in the same local session directory. The timestamps are approximate speech boundaries. A track is not a speaker. Muting or a quiet meeting can legitimately yield a silent application track. Only a known audible remote marker can test isolation. Confirm low-volume speech against the recording before relying on it.
 
-Run scripts/test_nexus_transcribe.py with the configured Python interpreter. For a full check use two known speech fixtures at different manifest offsets, then listen to a consented call with distinct markers on each side. No automatic summarization or uploads.
+Run scripts/test_nexus_transcribe.py with the configured Python interpreter. For a full check use two known speech fixtures at different manifest offsets, then listen to a consented call with distinct markers on each side. Summary generation is on demand only. No automatic uploads.
 
 ## Library and live levels (nexus-026)
 
@@ -72,3 +72,20 @@ Search scans local transcript JSON in a background task after typing pauses. A t
 Overview samples up to five verbatim excerpts. Split the ordered segments into equal-count groups and pick one per group using length and Chinese or English decision and follow-up cues. This is a deterministic navigation aid. It does not reason about speakers, owners, agreement or deadlines. Transcript shows ASR output. Highlights stores chosen snapshots in chronological order. Retranscription does not rewrite them. Use Edit notes & link to save notes or an existing HTTPS WeType recorder share URL. Review data lives in the session's review.json with owner-only file permissions, without separate encryption. Links are not fetched on save. Open them deliberately. Copy writes the chosen excerpt or visible list to the system clipboard as Markdown with meeting title, date, track and timestamp. Notes and the reference field are excluded. Clipboard managers and Universal Clipboard may retain copied text.
 
 A recording manifest predating app launch with sealed, locally present regular audio segments can appear as Interrupted. Recover saved audio rebuilds playback and marks the result partial. It preserves source files and retains any previous playback file. It cannot recover unfinished buffers, missing parts or an unsealed final segment. A pending ASR marker survives interruption or failure for a manual retry. It is removed on success. No background resubmission or automatic external processing occurs.
+
+## Local AI setup and drafts (nexus-033)
+
+Open Recordings → Local AI even with an empty library. Each installer needs Apple Silicon, internet access for packages and model files, and either uv or Homebrew. ASR also requires /opt/homebrew/bin/ffmpeg (installed with Homebrew if missing). Allow several GB beyond the model sizes for Python 3.12 and packages. Confirm each install separately. The bundled meeting-setup.sh fetches pinned MLX community snapshots over HTTPS, verifies weight SHA-256 and loads each model offline before creating its ready marker. Package versions are specified for the direct inference dependencies, not a full lockfile.
+
+- ASR uses Speech/ under this app's Application Support directory. Existing ASR-eval users keep their previous runtime until an installation succeeds. Lab never replaces the primary runtime.
+- Summaries use AI/ with mlx-lm and Qwen3-4B-Instruct-2507-4bit. Installation is per app and per Mac. No model weights ship in the app.
+- For terminal diagnostics from the repository root, use the same installer with the correct app root. Example for Lab:
+  ```bash
+  root="$HOME/Library/Application Support/site.easonsi.nexus.lab"
+  bash scripts/meeting-setup.sh asr "$root/Speech"
+  bash scripts/meeting-setup.sh summary "$root/AI"
+  ```
+
+After transcription choose Overview → Summarize locally. A worker reads only transcript segments and local model files. It groups up to 100 segments or 6,000 characters per chunk. The output is a chronological list of Chinese draft claims grouped by input chunk, with one segment reference each. No global reconciliation, inferred participant identity, automatic task creation or upload. Invalid references or malformed JSON trigger one retry per chunk. An invalid result leaves any existing draft in place. Summary JSON is atomically replaced and bound to the transcript's SHA-256. A changed transcript hides the draft. Click a timestamp to seek, or hover to see the original words. Valid references establish provenance only. Check the meaning, names, dates and commitments against the audio.
+
+Tests: run `./scripts/ci-checks.sh unit` and, from scripts/, run `python -m unittest test_meeting_summary test_nexus_transcribe` in the speech environment.
