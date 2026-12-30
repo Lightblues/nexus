@@ -281,3 +281,23 @@ extension MeetingProbeTests {
         XCTAssertGreaterThan(file.length, 0)
     }
 }
+
+extension MeetingProbeTests {
+    func testSmartMinutes() throws {
+        let link = SmartMinutes.prefix + "9999999999999999999"
+        let entry = try XCTUnwrap(SmartMinutes.parse("智能纪要：Demo\n 日期：2026-01-02 11:00:00\n智能纪要文件：" + link))
+        XCTAssertEqual(entry.link, link)
+        XCTAssertEqual(entry.title, "Demo")
+        let date = try XCTUnwrap(entry.date)
+        XCTAssertEqual(ISO8601DateFormatter().string(from: date), "2026-01-02T03:00:00Z")
+        func item(_ offset: Double, _ bundle: String = "com.tencent.wwmapp") -> Recording {
+            Recording(id: URL(fileURLWithPath: "/demo"), title: "Demo", started: date.addingTimeInterval(offset),
+                      duration: 60, partial: false, interrupted: false, sourceBundle: bundle)
+        }
+        XCTAssertEqual(entry.suggestion([item(648), item(0, "Voice"), item(901)]), "demo")
+        XCTAssertNil(entry.suggestion([item(0), item(60)]))
+        XCTAssertNil(SmartMinutes.parse(link + "&next=x"))
+        XCTAssertNil(SmartMinutes.parse(link.replacingOccurrences(of: "app.work.weixin.qq.com", with: "example.com")))
+        XCTAssertNil(SmartMinutes.parse(link)?.suggestion([item(0)]))
+    }
+}

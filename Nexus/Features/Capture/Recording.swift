@@ -24,6 +24,7 @@ struct Recording: Identifiable {
     let duration: Double
     let partial: Bool
     let interrupted: Bool
+    var sourceBundle = ""
     static let launch = NSRunningApplication.current.launchDate ?? Date.distantPast
     var needsRetry: Bool {
         FileManager.default.fileExists(atPath: id.appendingPathComponent("asr.pending").path)
@@ -89,7 +90,7 @@ struct Recording: Identifiable {
                          "com.tencent.xinWeChat": "WeChat", "com.electron.lark": "Feishu"]
             let duration = (info.parts.map(\.end).max() ?? 0) - (info.parts.map(\.start).min() ?? 0)
             return Recording(id: url.resolvingSymlinksInPath(), title: title ?? names[info.bundle] ?? info.bundle, started: info.started,
-                             duration: max(0, duration), partial: info.state == "partial", interrupted: info.state == "recording")
+                             duration: max(0, duration), partial: info.state == "partial", interrupted: info.state == "recording", sourceBundle: info.bundle)
         }.sorted { $0.started > $1.started }
     }
 

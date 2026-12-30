@@ -12,6 +12,7 @@ struct RecordingLibrary: View {
     @State private var search = ""
     @State private var importing = false
     @State private var recaps = false
+    @State private var minutes = false
     @State private var message: String?
     @State private var rename: String = ""
     @State private var editing = false
@@ -44,7 +45,11 @@ struct RecordingLibrary: View {
                 }
                 MeetingSetup()
                 if importing { ProgressView().controlSize(.small) }
-                Menu("Import…") { Button("Audio or video…") { pick() }; Button("WeType summaries…") { recaps = true } }.fixedSize()
+                Menu("Import…") {
+                    Button("Audio or video…") { pick() }
+                    Button("WeType summaries…") { recaps = true }
+                    Button("WeCom smart minutes…") { minutes = true }
+                }.fixedSize()
                     .disabled(importing)
             }.padding(12)
             Divider()
@@ -100,6 +105,7 @@ struct RecordingLibrary: View {
                 }
             }
         }
+        .sheet(isPresented: $minutes) { MinutesEditor(items: items) }
         .sheet(isPresented: $recaps) { RecapSheet(parent: Paths.supportDir.appendingPathComponent("Recaps"), link: "") }
         .onAppear { refresh(); probe.refreshAccess() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -319,6 +325,7 @@ private struct RecordingDetail: View {
     }
 
     @ViewBuilder private var overviewHeader: some View {
+        LinkedMinutes(item: item)
         HStack {
             Button("Edit notes & link…") { draft = review; editingReview = true }.disabled(readOnly)
             Button("WeType…") { linkedRecaps = true }
